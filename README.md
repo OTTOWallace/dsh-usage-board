@@ -92,9 +92,7 @@ MIT —— 谁都可以拿去用、改、再分发。见 [LICENSE](LICENSE)。
 
 A usage board for [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness): **every model you added to DSH**, with the tokens and calls it has actually burned since you installed the plugin — kept strictly separate from what the vendor's own API says you used.
 
-![Local model usage](docs/local-models.png)
-
-![API billing usage](docs/api-billing.png)
+> The screenshots in the Chinese section above show the running plugin; the UI follows the DSH locale, so an English DSH renders the same panels in English.
 
 ## Two independent panels
 

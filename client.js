@@ -413,7 +413,7 @@ window.__ModuleLoader__.load({
       ].join(' ')
     }
 
-    function Sankey({ models, metric, t, palette = PALETTE_LIGHT }) {
+    function Sankey({ models, metric, t, palette = PALETTE_LIGHT, valueKey = 'tokens', currency = '¥' }) {
       const [over, setOver] = React.useState(null)
       const [pin, setPin] = React.useState(null)
       const [tip, setTip] = React.useState(null)
@@ -421,13 +421,21 @@ window.__ModuleLoader__.load({
       const uid = String(React.useId ? React.useId() : 'ub').replace(/[^a-zA-Z0-9_-]/g, '')
       const gradId = (index) => `ub-flow-${uid}-${index}`
 
+      const valueOf = (m) =>
+        valueKey === 'amount'
+          ? Number(m.amount) || 0
+          : metric === 'calls'
+            ? Number(m.calls) || 0
+            : Number(m.tokens) || 0
+
       const rows = models
         .map((m) => ({
           provider: m.provider,
-          model: m.model,
-          value: metric === 'calls' ? m.calls : m.tokens,
+          model: m.name || m.model,
+          value: valueOf(m),
           calls: m.calls,
           tokens: m.tokens,
+          amount: m.amount,
         }))
         .filter((m) => m.value > 0)
         .sort((a, b) => b.value - a.value)
@@ -439,8 +447,9 @@ window.__ModuleLoader__.load({
           provider: '',
           model: t('otherModels', { count: rest.length }),
           value: rest.reduce((sum, m) => sum + m.value, 0),
-          calls: rest.reduce((sum, m) => sum + m.calls, 0),
-          tokens: rest.reduce((sum, m) => sum + m.tokens, 0),
+          calls: rest.reduce((sum, m) => sum + (Number(m.calls) || 0), 0),
+          tokens: rest.reduce((sum, m) => sum + (Number(m.tokens) || 0), 0),
+          amount: rest.reduce((sum, m) => sum + (Number(m.amount) || 0), 0),
           merged: true,
         })
       }
@@ -519,7 +528,15 @@ window.__ModuleLoader__.load({
         return { x, y }
       }
 
-      const shownTotal = fmtNumber(total)
+      const isAmount = valueKey === 'amount'
+      const fmtMoney = (v) => {
+        const n = Number(v) || 0
+        if (n === 0) return `${currency} 0.00`
+        if (n < 0.01) return `${currency} ${n.toFixed(4)}`
+        return `${currency} ${n.toFixed(2)}`
+      }
+      const fmtVal = (v) => (isAmount ? fmtMoney(v) : metric === 'calls' ? fmtFull(v) : fmtNumber(v))
+      const shownTotal = fmtVal(total)
 
       return h(
         'div',
@@ -738,7 +755,7 @@ window.__ModuleLoader__.load({
                 fill: 'var(--dsw-alias-label-tertiary)',
                 fontSize: 11,
               },
-              metric === 'calls' ? t('calls') : t('metricTokens'),
+              isAmount ? t('amount') : metric === 'calls' ? t('calls') : t('metricTokens'),
             ),
           ),
           // —— 右侧模型行 ——
@@ -849,7 +866,7 @@ window.__ModuleLoader__.load({
                   fontWeight: 600,
                   style: { fontVariantNumeric: 'tabular-nums' },
                 },
-                fmtNumber(node.value),
+                fmtVal(node.value),
               ),
               h('rect', {
                 x: 986,
@@ -904,10 +921,14 @@ window.__ModuleLoader__.load({
               h(
                 'div',
                 { style: { display: 'grid', gridTemplateColumns: '1fr auto', gap: '3px 16px' } },
-                h('span', { style: { color: 'var(--dsw-alias-label-tertiary)' } }, t('tokens')),
-                h('span', { style: { textAlign: 'right', fontVariantNumeric: 'tabular-nums' } }, fmtFull(tip.node.tokens)),
-                h('span', { style: { color: 'var(--dsw-alias-label-tertiary)' } }, t('calls')),
-                h('span', { style: { textAlign: 'right', fontVariantNumeric: 'tabular-nums' } }, fmtFull(tip.node.calls)),
+                valueKey === 'amount'
+                  ? h('span', { style: { color: 'var(--dsw-alias-label-tertiary)' } }, t('amount'))
+                  : h('span', { style: { color: 'var(--dsw-alias-label-tertiary)' } }, t('tokens')),
+                valueKey === 'amount'
+                  ? h('span', { style: { textAlign: 'right', fontVariantNumeric: 'tabular-nums' } }, fmtMoney(tip.node.amount))
+                  : h('span', { style: { textAlign: 'right', fontVariantNumeric: 'tabular-nums' } }, fmtFull(tip.node.tokens)),
+                valueKey === 'amount' ? null : h('span', { style: { color: 'var(--dsw-alias-label-tertiary)' } }, t('calls')),
+                valueKey === 'amount' ? null : h('span', { style: { textAlign: 'right', fontVariantNumeric: 'tabular-nums' } }, fmtFull(tip.node.calls)),
                 h('span', { style: { color: 'var(--dsw-alias-label-tertiary)' } }, t('share')),
                 h('span', { style: { textAlign: 'right', fontVariantNumeric: 'tabular-nums' } }, share(tip.node.ratio)),
               ),
@@ -2154,7 +2175,8 @@ window.__ModuleLoader__.load({
       const [metric, setMetric] = React.useState('tokens')
       const [tab, setTab] = React.useState('models')
       const [showIdle, setShowIdle] = React.useState(false)
-      const [data, setData] = React.useState(null)
+      const [rawData, setData] = React.useState(null)
+      const [loadedKey, setLoadedKey] = React.useState('')
       const [error, setError] = React.useState('')
       const [busy, setBusy] = React.useState(false)
       const [tick, setTick] = React.useState(0)
@@ -2353,7 +2375,8 @@ window.__ModuleLoader__.load({
     function PlatformBoard(props) {
       const [provider, setProvider] = React.useState('laozhang')
       const [days, setDays] = React.useState(30)
-      const [data, setData] = React.useState(null)
+      const [rawData, setData] = React.useState(null)
+      const [loadedKey, setLoadedKey] = React.useState('')
       const [error, setError] = React.useState('')
       const [busy, setBusy] = React.useState(false)
       const [tick, setTick] = React.useState(0)
@@ -2374,6 +2397,7 @@ window.__ModuleLoader__.load({
               return String(text).replace(/\{(\w+)\}/g, (_, name) => (params[name] === undefined ? '' : String(params[name])))
             }
 
+      const queryKey = `${provider}:${days}`
       React.useEffect(() => {
         let alive = true
         setBusy(true)
@@ -2382,6 +2406,7 @@ window.__ModuleLoader__.load({
           .then((payload) => {
             if (!alive) return
             setData(payload)
+            setLoadedKey(queryKey)
             if (payload && payload.ok !== true) setError(payload.error || t('platformError'))
           })
           .catch((err) => {
@@ -2395,6 +2420,8 @@ window.__ModuleLoader__.load({
         }
       }, [provider, days, tick])
 
+      // 只有响应与当前筛选一致时才拿来渲染，避免切换平台时把上一次的数据按新口径解释
+      const data = loadedKey === `${provider}:${days}` ? rawData : null
       const caps = (data && data.capabilities) || { calls: false, hours: false, amount: true }
       const isDeepseek = provider === 'deepseek'
       const deepseekAuth = (data && data.auth) || 'none'
@@ -2402,6 +2429,18 @@ window.__ModuleLoader__.load({
       const models = (data && data.models) || []
       const total = (data && data.total) || {}
       const isAliyun = provider === 'aliyun'
+      const sankeyRows = isDeepseek
+        ? []
+        : (models || []).map((m) => ({
+            provider: isAliyun ? 'aliyun' : 'laozhang',
+            model: m.model,
+            name: m.model,
+            calls: Number(m.calls) || 0,
+            tokens: Number(m.tokens ?? m.usage) || 0,
+            amount: Number(m.quota ? m.quota / 500000 : m.amount) || 0,
+          }))
+      const sankeyValue = isAliyun ? 'amount' : 'tokens'
+
       const daysList = isAliyun
         ? ((data && data.days) || []).map((d) => ({ day: d.day, calls: 0, input: d.input, output: d.output, tokens: d.usage, amount: d.amount, cacheRead: 0, cacheWrite: 0 }))
         : daysWithGaps({ days: (data && data.days) || [], range: (data && data.range) || { from: null, to: null } })
@@ -2434,6 +2473,7 @@ window.__ModuleLoader__.load({
                 options: [
                   { value: 'laozhang', label: t('sourcePlatform') },
                   { value: 'aliyun', label: t('sourceAliyun') },
+                  { value: 'deepseek', label: t('sourceDeepseek') },
                 ],
                 onChange: (v) => setProvider(v),
               }),
@@ -2503,6 +2543,23 @@ window.__ModuleLoader__.load({
                     }),
                   ]),
             ),
+            !isDeepseek && sankeyRows.length > 0
+              ? h(
+                  Section,
+                  {
+                    title: t('flowTitle'),
+                    hint: isAliyun ? `${t('aliyunAmountLegend')} · ${t('platformSourceHint')}` : `${t('metricTokens')} · ${t('platformSourceHint')}`,
+                  },
+                  h(Sankey, {
+                    models: sankeyRows,
+                    metric: 'tokens',
+                    valueKey: sankeyValue,
+                    currency: isAliyun ? '¥' : '$',
+                    t: tKidsSafe(t, error),
+                    palette,
+                  }),
+                )
+              : null,
             isDeepseek && deepseekUsage
               ? h(
                   Section,
@@ -2704,6 +2761,7 @@ window.__ModuleLoader__.load({
       sourcePlatform: '老张平台',
       sourceAliyun: '阿里云百炼',
       sourceDeepseek: 'DSH 官网',
+      platformSourceHint: '平台日志',
       deepseekBalance: '官网余额',
       deepseekToppedUp: '充值余额',
       deepseekLoggedIn: '已登录 DeepSeek 平台',
@@ -2845,6 +2903,7 @@ window.__ModuleLoader__.load({
       sourcePlatform: 'Laozhang',
       sourceAliyun: 'Aliyun Bailian',
       sourceDeepseek: 'DeepSeek',
+      platformSourceHint: 'platform logs',
       deepseekBalance: 'Balance',
       deepseekToppedUp: 'Topped up',
       deepseekLoggedIn: 'Signed in to DeepSeek',
