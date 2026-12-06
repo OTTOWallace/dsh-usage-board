@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Usage board",
+    "description": "Splits usage into two independent panels: **Local models** lists every model added to DSH (including ones never called) with tokens and call counts since install; **API billing** reads Laozhang logs or the Aliyun bill with your account. Each entry loads on its own and fails on its own. The board shows a request-to-model flow chart, daily bars, hourly split, model details in tabs, plus Aliyun balance and metered units. Local data stays in $DSH_HOME/usage-board/records.jsonl; the Laozhang account lives in account.json (mode 600)."
+  }
+}

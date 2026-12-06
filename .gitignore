@@ -1,0 +1,10 @@
+node_modules/
+*.log
+*.tmp
+.DS_Store
+
+# runtime data — never commit
+account.json
+records.jsonl
+state.json
+.env

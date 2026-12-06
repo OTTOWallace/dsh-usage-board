@@ -1,0 +1,63 @@
+{
+  "name": "dsh-usage-board",
+  "version": "0.1.0",
+  "private": false,
+  "description": "DeepSeek Harness 用量看板：本地模型清单与安装以来用量，和官网 API 账单分开统计。",
+  "license": "MIT",
+  "type": "module",
+  "main": "index.js",
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./cordis.patch.yml": "./cordis.patch.yml",
+    "./package.json": "./package.json",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg"
+  },
+  "files": [
+    "index.js",
+    "client.js",
+    "aliyun.js",
+    "laozhang.js",
+    "deepseek.js",
+    "cordis.patch.yml",
+    "locale/*.json",
+    "docs",
+    "icon.svg",
+    "README.md",
+    "README.zh.md",
+    "LICENSE"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": []
+    }
+  },
+  "engines": {
+    "node": ">=22.13.0"
+  },
+  "author": "GPT-6.2 Astra, Claude Opus 5.5, Gemini 4 Carbon, and DeepSeek",
+  "keywords": [
+    "dsh",
+    "dsh-plugin",
+    "deepseek-harness",
+    "usage",
+    "tokens",
+    "dashboard",
+    "sankey",
+    "observability"
+  ],
+  "homepage": "https://github.com/OTTOWallace/dsh-usage-board#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/OTTOWallace/dsh-usage-board.git"
+  },
+  "bugs": {
+    "url": "https://github.com/OTTOWallace/dsh-usage-board/issues"
+  }
+}
