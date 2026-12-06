@@ -1532,7 +1532,7 @@ window.__ModuleLoader__.load({
           return h(
             'div',
             { style: { padding: 24, color: 'var(--dsw-alias-state-error-primary)', fontSize: 13 } },
-            `${this.props.t('renderFailed')}: ${this.state.err && this.state.err.message ? this.state.err.message : ''}`,
+            `${(typeof this.props.t === 'function' ? this.props.t('renderFailed') : '渲染出错')}: ${this.state.err && this.state.err.message ? this.state.err.message : ''}`,
           )
         }
         return this.props.children
@@ -2962,6 +2962,14 @@ window.__ModuleLoader__.load({
       }
     }
 
+    function LocalPanel(props) {
+      return h(BoardBoundary, { t: props.t }, h(LocalBoard, props))
+    }
+
+    function PlatformPanel(props) {
+      return h(BoardBoundary, { t: props.t }, h(PlatformBoard, props))
+    }
+
     function apply(ctx) {
       ctx.effect(() => ctx.locale.register(NS, { zh, en }), 'usage-board: dictionaries')
       const bind = ctx.locale.bind(NS)
@@ -3002,16 +3010,16 @@ window.__ModuleLoader__.load({
       ctx.slots.inject('main', function* () {
         yield ctx.slots.register(
           { name: 'main', key: LOCAL_PANEL, locale: NS, inject: () => ({ themeSource }) },
-          LocalBoard,
+          LocalPanel,
         )
         yield ctx.slots.register(
           { name: 'main', key: PLATFORM_PANEL, locale: NS, inject: () => ({ themeSource }) },
-          PlatformBoard,
+          PlatformPanel,
         )
         // 兼容：旧版入口曾用 'usage-board'，保留同一个 key 指向本地面板
         yield ctx.slots.register(
           { name: 'main', key: 'usage-board', locale: NS, inject: () => ({ themeSource }) },
-          LocalBoard,
+          LocalPanel,
         )
       })
     }
