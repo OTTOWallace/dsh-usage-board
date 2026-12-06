@@ -29,7 +29,7 @@ const HOUR_FMT = new Intl.DateTimeFormat('en-GB', { timeZone: TZ, hour: '2-digit
 let session = null // { cookie, userId, at }
 let loginPromise = null
 let loginCooldownUntil = 0
-let cache = { at: 0, days: -1, data: null }
+let cache = { at: 0, key: '', data: null }
 
 export async function loadAccount() {
   const envUser = process.env.LAOZHANG_ACCOUNT_USERNAME
@@ -119,7 +119,8 @@ export async function summarize(options) {
   const days = Math.max(1, Math.min(120, Math.floor(Number(options?.days) || 30)))
   const customFrom = typeof options?.from === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(options.from) ? options.from : ''
   const customTo = typeof options?.to === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(options.to) ? options.to : ''
-  if (cache.data !== null && cache.days === days && Date.now() - cache.at < CACHE_TTL) {
+  const cacheKey = customFrom && customTo ? `${customFrom}~${customTo}` : `d${days}`
+  if (cache.data !== null && cache.key === cacheKey && Date.now() - cache.at < CACHE_TTL) {
     return cache.data
   }
 
@@ -254,6 +255,6 @@ export async function summarize(options) {
     errors,
     fetchedAt: Date.now(),
   }
-  if (data.ok) cache = { at: Date.now(), days, data }
+  if (data.ok) cache = { at: Date.now(), key: cacheKey, data }
   return data
 }

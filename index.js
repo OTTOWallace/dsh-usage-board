@@ -30,12 +30,21 @@ const TZ = process.env.USAGE_BOARD_TZ || 'Asia/Shanghai'
 const MAX_RECENT = 120
 const DAY_RE = /^\d{4}-\d{2}-\d{2}$/
 
+/** 合法且存在的 YYYY-MM-DD。 */
+function isValidDay(value) {
+  if (typeof value !== 'string' || !DAY_RE.test(value)) return false
+  const [y, m, d] = value.split('-').map(Number)
+  if (m < 1 || m > 12 || d < 1 || d > 31) return false
+  const date = new Date(Date.UTC(y, m - 1, d))
+  return date.getUTCFullYear() === y && date.getUTCMonth() === m - 1 && date.getUTCDate() === d
+}
+
 /** 解析 ?days= / ?from=&to= 两种范围表达。 */
 function parseRange(searchParams) {
   const from = String(searchParams.get('from') || '')
   const to = String(searchParams.get('to') || '')
   const days = Number(searchParams.get('days') || '0')
-  if (DAY_RE.test(from) && DAY_RE.test(to)) return { days: 0, from, to, custom: true }
+  if (isValidDay(from) && isValidDay(to) && from <= to) return { days: 0, from, to, custom: true }
   return { days: Number.isFinite(days) && days > 0 ? Math.min(3650, Math.floor(days)) : 0, from: '', to: '', custom: false }
 }
 
@@ -994,6 +1003,7 @@ export function apply(ctx) {
   ctx.effect(
     () => {
       void (async () => {
+        sinceAt = bootAt // 读取 state 之前的实时调用至少算「安装后」，不会被漏掉
         const state = await readState()
         firstSeenAt = Number(state.firstSeenAt) || bootAt
         sinceAt = firstSeenAt

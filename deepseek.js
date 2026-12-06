@@ -263,6 +263,7 @@ export async function summarize({ days = 30, account = null } = {}) {
   if (balance === null && apiKey) {
     try {
       balance = await readApiKeyBalance(apiKey)
+      if (balance !== null && auth === 'none') auth = 'apiKey'
     } catch (err) {
       errors.push({ scope: 'balance', error: err?.name === 'AbortError' ? 'timeout' : err?.message || String(err) })
     }

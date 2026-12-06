@@ -431,6 +431,7 @@ window.__ModuleLoader__.load({
       const rows = models
         .map((m) => ({
           provider: m.provider,
+          key: `${m.provider || ''}\u0000${m.model || m.name || ''}`,
           model: m.name || m.model,
           value: valueOf(m),
           calls: m.calls,
@@ -445,6 +446,7 @@ window.__ModuleLoader__.load({
       if (rest.length > 0) {
         top.push({
           provider: '',
+          key: '__merged__',
           model: t('otherModels', { count: rest.length }),
           value: rest.reduce((sum, m) => sum + m.value, 0),
           calls: rest.reduce((sum, m) => sum + (Number(m.calls) || 0), 0),
@@ -509,8 +511,7 @@ window.__ModuleLoader__.load({
         }
       })
 
-      const activeId = pin
-      const active = activeId === null ? null : nodes.find((v) => v.model === activeId) || null
+      const active = pin === null ? null : nodes.find((v) => v.key === pin) || null
       const share = (r) => (r >= 1 ? '100%' : r < 0.001 ? '<0.1%' : `${(100 * r).toFixed(1)}%`)
 
       if (rows.length === 0) {
@@ -595,8 +596,8 @@ window.__ModuleLoader__.load({
           // —— 流带（先画，节点压住接缝）——
           flows.map((flow) => {
             const node = flow.node
-            const hot = over === node.model || (active !== null && active.model === node.model)
-            const dim = active !== null && active.model !== node.model
+            const hot = over === node.key || (active !== null && active.key === node.key)
+            const dim = active !== null && active.key !== node.key
             return h(
               'g',
               {
@@ -618,7 +619,7 @@ window.__ModuleLoader__.load({
                 opacity: dim ? 0.1 : hot ? 0.72 : 0.42,
                 stroke: 'none',
                 onMouseEnter: (event) => {
-                  setOver(node.model)
+                  setOver(node.key)
                   setTip({ node, ...pointerIn(event) })
                 },
                 onMouseMove: (event) => setTip((prev) => (prev === null ? prev : { ...prev, ...pointerIn(event) })),
@@ -760,8 +761,8 @@ window.__ModuleLoader__.load({
           ),
           // —— 右侧模型行 ——
           nodes.map((node) => {
-            const hot = over === node.model || (active !== null && active.model === node.model)
-            const dim = active !== null && active.model !== node.model
+            const hot = over === node.key || (active !== null && active.key === node.key)
+            const dim = active !== null && active.key !== node.key
             const barH = Math.max(6, node.h)
             const lx = rightX + rightW + 14
             const chars = Array.from(node.model)
@@ -783,18 +784,18 @@ window.__ModuleLoader__.load({
                 style: { animationDelay: `${node.index * 40}ms`, cursor: 'pointer' },
                 role: 'button',
                 tabIndex: 0,
-                'aria-pressed': active !== null && active.model === node.model,
+                'aria-pressed': active !== null && active.key === node.key,
                 'aria-label': `${node.model}, ${fmtFull(node.value)}, ${share(node.ratio)}`,
                 onMouseEnter: (event) => {
-                  setOver(node.model)
+                  setOver(node.key)
                   setTip({ node, ...pointerIn(event) })
                 },
                 onMouseMove: (event) => setTip((prev) => (prev === null ? prev : { ...prev, ...pointerIn(event) })),
-                onClick: () => setPin((prev) => (prev === node.model ? null : node.model)),
+                onClick: () => setPin((prev) => (prev === node.key ? null : node.key)),
                 onKeyDown: (event) => {
                   if (event.key === 'Enter' || event.key === ' ') {
                     event.preventDefault()
-                    setPin((prev) => (prev === node.model ? null : node.model))
+                    setPin((prev) => (prev === node.key ? null : node.key))
                   }
                   if (event.key === 'Escape') setPin(null)
                 },
@@ -1092,7 +1093,9 @@ window.__ModuleLoader__.load({
               'div',
               { style: Object.assign({}, S.tooltip, { left: hover.x, top: hover.y }) },
               h('div', { style: { fontWeight: 600 } }, hover.day.day),
-              h('div', null, `${t('calls')} ${fmtFull(hover.day.calls)}`),
+              valueKey === 'amount'
+                ? h('div', null, `${t('amount')} ¥ ${Number(hover.day.amount || 0).toFixed(4)}`)
+                : h('div', null, `${t('calls')} ${fmtFull(hover.day.calls)}`),
               h('div', null, `${t('input')} ${fmtFull(hover.day.input)}`),
               h('div', null, `${t('output')} ${fmtFull(hover.day.output)}`),
               h('div', null, `${t('cacheRead')} ${fmtFull(hover.day.cacheRead)}`),
@@ -1257,7 +1260,8 @@ window.__ModuleLoader__.load({
       }
       const rows = Array.isArray(data.models) ? data.models : []
       if (rows.length === 0) return h('div', { style: S.empty }, t('platformEmpty'))
-      const total = rows.reduce((sum, m) => sum + (Number(m.tokens) || 0), 0) || 1
+      const valueOfRow = (m) => Number(m.tokens ?? m.usage) || 0
+      const total = rows.reduce((sum, m) => sum + valueOfRow(m), 0) || 1
       return h(
         'div',
         { style: { overflowX: 'auto' } },
@@ -1285,7 +1289,7 @@ window.__ModuleLoader__.load({
             null,
             rows.map((m, index) => {
               const color = palette[index % palette.length]
-              const tokens = Number(m.tokens ?? m.usage) || 0
+              const tokens = valueOfRow(m)
               return h(
                 'tr',
                 { key: m.model },
@@ -2165,6 +2169,19 @@ window.__ModuleLoader__.load({
             }),
           ),
         ),
+        idleCount > 0
+          ? h(
+              'button',
+              {
+                className: 'ub-btn',
+                type: 'button',
+                style: { marginTop: 10, alignSelf: 'flex-start' },
+                onClick: onToggleIdle,
+                'aria-expanded': showIdle === true,
+              },
+              showIdle ? t('collapseIdle') : t('expandIdle', { count: idleCount }),
+            )
+          : null,
       )
     }
 
@@ -2227,7 +2244,7 @@ window.__ModuleLoader__.load({
         return () => clearInterval(timer)
       }, [])
 
-      const sinceText = data && data.sinceAt ? fmtClock(data.sinceAt, data.tz).slice(0, 5) : '—'
+      const sinceText = data && data.sinceAt ? fmtClock(data.sinceAt, data.tz) : '—'
       const rows = (data && data.models) || []
       const total = (data && data.rangeTotal) || { calls: 0, tokens: 0, input: 0, output: 0, cacheRead: 0 }
       const hours = (data && data.hours) || Array.from({ length: 24 }, (_, hour) => ({ hour, calls: 0, tokens: 0 }))
@@ -2260,8 +2277,16 @@ window.__ModuleLoader__.load({
               { style: S.cards },
               h(Card, { label: t('registeredModels'), value: data === null ? '—' : String(registry.registeredCount || 0), sub: t('registryHint') }),
               h(Card, { label: t('usedModels'), value: String(data ? data.usedModels : '—'), sub: `${t('totalModels')} ${data ? data.totalModels : '—'}` }),
-              h(Card, { label: t('sinceTokens'), value: data ? fmtNumber(total.tokens) : '—', sub: `${t('input')} ${data ? fmtNumber(total.input) : '—'} · ${t('output')} ${data ? fmtNumber(total.output) : '—'}` }),
-              h(Card, { label: t('sinceCalls'), value: data ? fmtNumber(total.calls) : '—', sub: `${t('cacheRead')} ${data ? fmtNumber(total.cacheRead) : '—'}` }),
+              h(Card, {
+                label: days === 0 && !customRange ? t('sinceTokens') : t('rangeTokens'),
+                value: data ? fmtNumber(total.tokens) : '—',
+                sub: `${t('input')} ${data ? fmtNumber(total.input) : '—'} · ${t('output')} ${data ? fmtNumber(total.output) : '—'}`,
+              }),
+              h(Card, {
+                label: days === 0 && !customRange ? t('sinceCalls') : t('rangeCalls'),
+                value: data ? fmtNumber(total.calls) : '—',
+                sub: `${t('cacheRead')} ${data ? fmtNumber(total.cacheRead) : '—'}`,
+              }),
             ),
             h(
               'div',
@@ -2559,27 +2584,41 @@ window.__ModuleLoader__.load({
                   }),
                 )
               : null,
-            isDeepseek && deepseekUsage
+            isDeepseek && !deepseekUsage
               ? h(
                   Section,
-                  { title: caps.amount ? t('trendTitleAmount') : t('trendTitle'), hint: t('deepseekHint') },
-                  h(DayBars, {
-                    days: (data && data.days) || [],
-                    metric: 'tokens',
-                    t: tKidsSafe(t, error),
-                    valueKey: caps.amount ? 'amount' : undefined,
-                  }),
+                  { title: t('trendTitle'), hint: t('deepseekHint') },
+                  h('div', { style: S.empty }, t('deepseekUsageUnavailable')),
                 )
               : h(
-              Section,
-              {
-                title: isAliyun ? t('trendTitleAmount') : t('trendTitle'),
-                hint: isAliyun ? t('aliyunBillingOnly') : t('platformLogsHint'),
-                right: h(Legend, { items: [{ label: isAliyun ? t('aliyunAmountLegend') : t('metricTokens'), color: isAliyun ? '#e8934a' : '#3b82f6' }] }),
-              },
-              h(DayBars, { days: daysList, metric: isAliyun ? 'tokens' : 'tokens', t, valueKey: isAliyun ? 'amount' : undefined }),
-            ),
-            h(Section, { title: t('tableTitle'), hint: t('platformTableHint') }, h(PlatformTable, { data: data, kind: isAliyun ? 'aliyun' : 'laozhang', t: tKidsSafe(t, error), palette })),
+                  Section,
+                  {
+                    title: isDeepseek || isAliyun ? t('trendTitleAmount') : t('trendTitle'),
+                    hint: isDeepseek ? t('deepseekHint') : isAliyun ? t('aliyunBillingOnly') : t('platformLogsHint'),
+                    right: h(Legend, {
+                      items: [
+                        isDeepseek || isAliyun
+                          ? { label: t('aliyunAmountLegend'), color: '#e8934a' }
+                          : { label: t('metricTokens'), color: '#3b82f6' },
+                      ],
+                    }),
+                  },
+                  h(DayBars, {
+                    days: isDeepseek ? (data && data.days) || [] : daysList,
+                    metric: 'tokens',
+                    t: tKidsSafe(t, error),
+                    valueKey: isDeepseek ? (caps.amount ? 'amount' : undefined) : isAliyun ? 'amount' : undefined,
+                  }),
+                ),
+            isDeepseek
+              ? h(
+                  Section,
+                  { title: t('tableTitle'), hint: t('deepseekHint') },
+                  deepseekUsage
+                    ? h(DayTable, { days: (data && data.days) || [], showAmount: caps.amount, t: tKidsSafe(t, error) })
+                    : h('div', { style: S.empty }, t('deepseekUsageUnavailable')),
+                )
+              : h(Section, { title: t('tableTitle'), hint: t('platformTableHint') }, h(PlatformTable, { data: data, kind: isAliyun ? 'aliyun' : 'laozhang', t: tKidsSafe(t, error), palette })),
           ),
         ),
       )
@@ -2743,7 +2782,7 @@ window.__ModuleLoader__.load({
       sourceLocal: '本机 DSH',
       sourcePlatform: '老张平台',
       sourceAliyun: '阿里云百炼',
-      sourceDeepseek: 'DSH 官网',
+      sourceDeepseek: 'DeepSeek 官网',
       platformSourceHint: '平台日志',
       deepseekBalance: '官网余额',
       deepseekToppedUp: '充值余额',
