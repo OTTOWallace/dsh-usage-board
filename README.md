@@ -67,6 +67,15 @@ dsh plugin add /绝对路径/dsh-usage-board
 - **DeepSeek 没有公开的用量 API**：API Key 只能读余额。按天用量来自 `platform.deepseek.com` 的网页私有接口，属非官方接口、随时可能变更。插件对它做防御式解析——认不出结构就退回「只显示余额」并明说，绝不编造 0。在 DSH 里登录 DeepSeek 账号后自动启用；没登录就只有余额。
 - **老张日志接口每页只返回 10 条**，登录还有频率限制。插件并发翻页、缓存 5 分钟，登录失败后冷却约 26 秒。
 
+### 已知限制
+
+- 本地面板的「最近调用」取自全局最近 120 条，不随日期筛选变化。
+- 老张的日志接口按"最近优先"翻页，翻页期间刚好有新调用写入时，可能有两页交界处的一条记录被重复计入；已按日志 ID 去重，但极端情况下仍可能少一条。
+- 阿里云账单接口单次最多取 62 天，选 90 天时会显示实际覆盖天数。
+- 老张的日期边界按服务器本地时区解析（本机是 Asia/Shanghai）；若把宿主迁到 UTC 容器，首尾两天可能偏移。
+- 上游错误信息会截断到 200 字后记录或回显，可能包含接口地址，但不包含任何密钥。
+- `/api/usage-board/*` 不额外鉴权，安全性依赖宿主只监听本机（默认）或前置网关鉴权。
+
 ## 隐私
 
 - 运行数据全部留在 `$DSH_HOME/usage-board/`。
@@ -150,6 +159,15 @@ Nothing is ever written into the repository, and nothing is sent anywhere except
 - **Aliyun bills are T+1 and billing-only.** Calls made inside the free tier show as 0; the panel says so instead of guessing.
 - **DeepSeek has no public usage API.** Balance is the only thing an API key can read. Daily usage comes from `platform.deepseek.com`'s private web endpoints, which are unofficial and may change at any time. This plugin parses them defensively: if the shape is unrecognised it falls back to balance only and says so — it never invents zeros. Sign in to DeepSeek inside DSH to enable it; without a sign-in the panel shows balance only.
 - **Laozhang's log endpoint returns 10 rows per page** and rate-limits logins. The plugin pages concurrently, caches for 5 minutes, and backs off for ~26 s after a failed login.
+
+### Known limits
+
+- The local panel's *Recent calls* list is the global latest 120 records and does not follow the date filter.
+- Laozhang's log is paged newest-first; a call that lands between two pages while paging may be counted twice. Entries are de-duplicated by log id, but an edge case can still drop one.
+- The Aliyun billing API caps a query at 62 days; picking 90 days shows the actual covered range.
+- Laozhang date boundaries are resolved in the host's local timezone (Asia/Shanghai here); a UTC container may shift the first and last day.
+- Upstream error text is truncated to 200 characters before being stored or returned; it may contain an endpoint URL but never a credential.
+- `/api/usage-board/*` adds no authentication of its own: safety relies on the host binding to loopback (the default) or a gateway in front of it.
 
 ## Privacy
 

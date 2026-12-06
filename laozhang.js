@@ -30,6 +30,7 @@ let session = null // { cookie, userId, at }
 let loginPromise = null
 let loginCooldownUntil = 0
 let cache = { at: 0, key: '', data: null }
+let inFlight = null
 
 export async function loadAccount() {
   const envUser = process.env.LAOZHANG_ACCOUNT_USERNAME
@@ -90,9 +91,17 @@ async function ensureSession(account) {
 
 async function fetchPage(account, page) {
   const current = await ensureSession(account)
-  const res = await fetch(`${BASE}/api/log/self?p=${page}`, {
-    headers: { cookie: current.cookie, 'new-api-user': String(current.userId), 'user-agent': UA },
-  })
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), 12000)
+  let res
+  try {
+    res = await fetch(`${BASE}/api/log/self?p=${page}`, {
+      headers: { cookie: current.cookie, 'new-api-user': String(current.userId), 'user-agent': UA },
+      signal: controller.signal,
+    })
+  } finally {
+    clearTimeout(timer)
+  }
   if (res.status === 401 || res.status === 403) {
     session = null
     throw new Error(`unauthorized (HTTP ${res.status})`)
@@ -123,6 +132,17 @@ export async function summarize(options) {
   if (cache.data !== null && cache.key === cacheKey && Date.now() - cache.at < CACHE_TTL) {
     return cache.data
   }
+  // 同一区间只跑一次：并发点刷新不会叠加出多组翻页
+  if (inFlight !== null && inFlight.key === cacheKey) return inFlight.promise
+  const run = () => summarizeOnce({ days, customFrom, customTo, cacheKey })
+  const promise = run().finally(() => {
+    if (inFlight !== null && inFlight.promise === promise) inFlight = null
+  })
+  inFlight = { key: cacheKey, promise }
+  return promise
+}
+
+async function summarizeOnce({ days, customFrom, customTo, cacheKey }) {
 
   const account = await loadAccount()
   if (account === null) {
@@ -149,6 +169,7 @@ export async function summarize(options) {
   let truncated = false
 
   const collected = []
+  const seenItems = new Set()
   let stop = false
   let fatal = ''
   for (let batch = 0; batch < MAX_PAGES && !stop; batch += 3) {
@@ -185,6 +206,9 @@ export async function summarize(options) {
           continue
         }
         if (toTs !== null && ts > toTs) continue
+        const id = item.id || item.request_id || `${ts}:${String(item.model_name || '')}:${item.prompt_tokens}:${item.completion_tokens}`
+        if (seenItems.has(id)) continue
+        seenItems.add(id)
         collected.push(item)
       }
     }
