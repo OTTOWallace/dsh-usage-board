@@ -21,6 +21,8 @@ DeepSeek Harness 的用量看板：把**你在 DSH 里添加过的每一个模�
 
 两边永远不混。打开「本地模型」**不发任何网络请求**；打开「官网用量」也不会动本地计数。
 
+> 也可以直接在 DSH 会话里让 AI 帮你增删或切换 API 提供商：它会改好凭据与配置，回到面板刷新一下，就能看到对应渠道的用量。
+
 ## 有哪些东西
 
 - **从装上那一刻开始算**：本地统计以 `firstSeenAt` 为起点，默认不再回放历史会话，数字不会掺进安装前的数据。
@@ -102,6 +104,8 @@ A usage board for [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-har
 | **API billing** | Vendor logs and bills, fetched with your account | Laozhang platform · Aliyun Bailian · DeepSeek official — each loads on its own and fails on its own |
 
 The two never mix. Opening *Local models* makes **no network request**; opening *API billing* never touches the local counters.
+
+> You can also ask the agent inside a DSH session to add, remove or switch API providers for you — it will update the credentials and configuration, and one refresh shows that provider's usage.
 
 ## Highlights
 
