@@ -8,9 +8,9 @@
 
 DeepSeek Harness 的用量看板：把**你在 DSH 里添加过的每一个模型**，和你安装这个插件之后它实际烧掉的 token、调用次数，老老实实记下来——并且和厂商官网报的用量严格分开。
 
-![本地模型用量](docs/local-models.png)
+![本地模型用量（中文界面）](docs/local-models.zh.png)
 
-![官网 API 用量](docs/api-billing.png)
+![官网 API 用量（中文界面）](docs/api-billing.zh.png)
 
 ## 两个互不混算的面板
 
@@ -91,6 +91,10 @@ MIT —— 谁都可以拿去用、改、再分发。见 [LICENSE](LICENSE)。
 # English
 
 A usage board for [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness): **every model you added to DSH**, with the tokens and calls it has actually burned since you installed the plugin — kept strictly separate from what the vendor's own API says you used.
+
+![Local model usage](docs/local-models.png)
+
+![API billing usage](docs/api-billing.png)
 
 ## Two independent panels
 
