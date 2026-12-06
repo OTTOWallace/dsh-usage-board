@@ -2592,6 +2592,41 @@ window.__ModuleLoader__.load({
 
     /* ------------------------------------------------------------- 图标 */
 
+    // 本地模型：一块「模型芯片」，中间是运行中的方格
+    function LocalIcon({ size }) {
+      const s = Number(size) || 16
+      return h(
+        'svg',
+        { width: s, height: s, viewBox: '0 0 24 24', fill: 'none', 'aria-hidden': true, style: { display: 'block' } },
+        h('rect', { x: 6.5, y: 6.5, width: 11, height: 11, rx: 2.4, stroke: 'currentColor', strokeWidth: 1.6 }),
+        h('rect', { x: 10, y: 10, width: 4, height: 4, rx: 1, fill: 'currentColor' }),
+        h('path', {
+          d: 'M9.5 3.6v2.1M14.5 3.6v2.1M9.5 18.3v2.1M14.5 18.3v2.1M3.6 9.5h2.1M3.6 14.5h2.1M18.3 9.5h2.1M18.3 14.5h2.1',
+          stroke: 'currentColor',
+          strokeWidth: 1.4,
+          strokeLinecap: 'round',
+          opacity: 0.75,
+        }),
+      )
+    }
+
+    // 官网用量：云 + 向下取数箭头
+    function CloudIcon({ size }) {
+      const s = Number(size) || 16
+      return h(
+        'svg',
+        { width: s, height: s, viewBox: '0 0 24 24', fill: 'none', 'aria-hidden': true, style: { display: 'block' } },
+        h('path', {
+          d: 'M6.8 15.4h9.9a3 3 0 0 0 .3-6 4.8 4.8 0 0 0-9.2-1.1 3.5 3.5 0 0 0-1 7.1Z',
+          stroke: 'currentColor',
+          strokeWidth: 1.6,
+          strokeLinejoin: 'round',
+        }),
+        h('path', { d: 'M12 13.2v5.1', stroke: 'currentColor', strokeWidth: 1.5, strokeLinecap: 'round' }),
+        h('path', { d: 'M9.7 16.2 12 18.5l2.3-2.3', stroke: 'currentColor', strokeWidth: 1.5, strokeLinecap: 'round', strokeLinejoin: 'round' }),
+      )
+    }
+
     function PanelIcon({ size }) {
       const s = Number(size) || 16
       return h(
