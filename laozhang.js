@@ -89,6 +89,39 @@ async function ensureSession(account) {
   return loginPromise
 }
 
+/** 读账户剩余额度（quota）。需要登录态；失败返回 null，不影响用量。 */
+async function fetchBalance(account) {
+  try {
+    const current = await ensureSession(account)
+    const controller = new AbortController()
+    const timer = setTimeout(() => controller.abort(), 10000)
+    let body
+    try {
+      const res = await fetch(`${BASE}/api/user/self`, {
+        headers: { cookie: current.cookie, 'new-api-user': String(current.userId), 'user-agent': UA, accept: 'application/json' },
+        signal: controller.signal,
+      })
+      if (!res.ok) return null
+      body = await res.json()
+    } finally {
+      clearTimeout(timer)
+    }
+    const data = body && body.data
+    if (!data) return null
+    const quota = Number(data.quota) || 0
+    const used = Number(data.used_quota) || 0
+    return {
+      quota,
+      usedQuota: used,
+      usd: Math.round((quota / 500000) * 100) / 100,
+      usedUsd: Math.round((used / 500000) * 100) / 100,
+      displayName: data.display_name || data.username || '',
+    }
+  } catch {
+    return null
+  }
+}
+
 async function fetchPage(account, page) {
   const current = await ensureSession(account)
   const controller = new AbortController()
@@ -168,6 +201,7 @@ async function summarizeOnce({ days, customFrom, customTo, cacheKey }) {
   let oldest = Infinity
   let truncated = false
 
+  const balancePromise = fetchBalance(account)
   const collected = []
   const seenItems = new Set()
   let stop = false
@@ -269,6 +303,7 @@ async function summarizeOnce({ days, customFrom, customTo, cacheKey }) {
     hours: hours.map((h, hour) => ({ hour, ...h })),
     recent: recent.sort((a, b) => b.ts - a.ts).slice(0, 120),
     total: totals,
+    balance: await balancePromise,
     coverage: {
       pages,
       records: collected.length,

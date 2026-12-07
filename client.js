@@ -2619,7 +2619,13 @@ window.__ModuleLoader__.load({
                       key: 'p4',
                       label: t('amount'),
                       value: data === null ? '—' : isAliyun ? `¥ ${Number(total.amount || 0).toFixed(2)}` : `$${(Number(total.quota || 0) / 500000).toFixed(2)}`,
-                      sub: isAliyun && data && data.balance ? `${t('aliyunBalance')} ¥ ${Number(data.balance.available).toFixed(2)}` : '',
+                      sub: isAliyun
+                        ? data && data.balance
+                          ? `${t('aliyunBalance')} ¥ ${Number(data.balance.available).toFixed(2)}`
+                          : ''
+                        : data && data.balance
+                          ? `${t('laozhangBalance')} $${Number(data.balance.usd).toFixed(2)}`
+                          : '',
                     }),
                   ]),
             ),
@@ -2870,6 +2876,7 @@ window.__ModuleLoader__.load({
       aliyunTitle: '平台侧用量（阿里云百炼）',
       aliyunHint: '来自阿里云账单接口，按天汇总',
       aliyunBalance: '阿里云余额',
+      laozhangBalance: '账户余额',
       aliyunTokens: '百炼 Token',
       aliyunAmount: '金额',
       aliyunLoading: '正在同步阿里云账单…',
@@ -3013,6 +3020,7 @@ window.__ModuleLoader__.load({
       aliyunTitle: 'Platform usage (Aliyun Bailian)',
       aliyunHint: 'Daily totals from the Aliyun billing API',
       aliyunBalance: 'Aliyun balance',
+      laozhangBalance: 'Balance',
       aliyunTokens: 'Bailian tokens',
       aliyunAmount: 'Amount',
       aliyunLoading: 'Syncing the Aliyun bill…',
