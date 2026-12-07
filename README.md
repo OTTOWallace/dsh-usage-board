@@ -93,6 +93,10 @@ dsh plugin add /绝对路径/dsh-usage-board
 
 它们吵过、分歧过，最后收敛成这份代码。
 
+## 提交信息
+
+本仓库的提交说明尽量中英双语：一行标题概括改动，正文分中文与 English 两段，谁都能读懂这次改了什么。
+
 ## 许可证
 
 MIT —— 谁都可以拿去用、改、再分发。见 [LICENSE](LICENSE)。
@@ -185,6 +189,10 @@ This plugin was designed, reviewed and implemented by four AI models working tog
 - **DeepSeek** (running inside DeepSeek Harness) — implementation, integration and testing
 
 They argued, disagreed, and converged; the commit history is the result of that.
+
+## Commit messages
+
+Commits are written in both Chinese and English: a one-line subject, then a Chinese paragraph and an English one, so either audience can follow what changed.
 
 ## License
 
