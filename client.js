@@ -2464,7 +2464,7 @@ window.__ModuleLoader__.load({
       }, [provider, rangeQuery, rangeProblem, tick])
 
       // 只有响应与当前筛选一致时才拿来渲染，避免切换平台时把上一次的数据按新口径解释
-      const data = loadedKey === `${provider}:${days}` ? rawData : null
+      const data = loadedKey === queryKey ? rawData : null
       const caps = (data && data.capabilities) || { calls: false, hours: false, amount: true }
       const isDeepseek = provider === 'deepseek'
       const deepseekAuth = (data && data.auth) || 'none'
