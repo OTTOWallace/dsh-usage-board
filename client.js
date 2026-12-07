@@ -2399,6 +2399,8 @@ window.__ModuleLoader__.load({
     function PlatformBoard(props) {
       const [provider, setProvider] = React.useState('laozhang')
       const [days, setDays] = React.useState(30)
+      const [fromDay, setFromDay] = React.useState('')
+      const [toDay, setToDay] = React.useState('')
       const [rawData, setData] = React.useState(null)
       const [loadedKey, setLoadedKey] = React.useState('')
       const [error, setError] = React.useState('')
@@ -2421,12 +2423,29 @@ window.__ModuleLoader__.load({
               return String(text).replace(/\{(\w+)\}/g, (_, name) => (params[name] === undefined ? '' : String(params[name])))
             }
 
-      const queryKey = `${provider}:${days}`
+      const customRange =
+        /^\d{4}-\d{2}-\d{2}$/.test(fromDay) && /^\d{4}-\d{2}-\d{2}$/.test(toDay) && fromDay <= toDay
+      const rangeQuery = customRange ? `from=${fromDay}&to=${toDay}` : `days=${days}`
+      const maxSpanDays = provider === 'aliyun' ? 62 : 90
+      const spanOf = (from, to) => {
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(from) || !/^\d{4}-\d{2}-\d{2}$/.test(to) || from > to) return 0
+        return Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86400000) + 1
+      }
+      const spanDaysUI = customRange ? spanOf(fromDay, toDay) : 0
+      const rangeProblem = customRange && spanDaysUI > maxSpanDays
+        ? `${t('maxSpan')} ${maxSpanDays} ${t('daysUnit').trim()}，当前 ${spanDaysUI}`
+        : ''
+      const queryKey = `${provider}:${rangeQuery}`
       React.useEffect(() => {
         let alive = true
         setBusy(true)
+        if (rangeProblem !== '') {
+          setBusy(false)
+          setError(rangeProblem)
+          return () => { alive = false }
+        }
         setError('')
-        getJson(`/api/usage-board/billing?provider=${provider}&days=${days}`, 60000)
+        getJson(`/api/usage-board/billing?provider=${provider}&${rangeQuery}`, 60000)
           .then((payload) => {
             if (!alive) return
             setData(payload)
@@ -2442,7 +2461,7 @@ window.__ModuleLoader__.load({
         return () => {
           alive = false
         }
-      }, [provider, days, tick])
+      }, [provider, rangeQuery, rangeProblem, tick])
 
       // 只有响应与当前筛选一致时才拿来渲染，避免切换平台时把上一次的数据按新口径解释
       const data = loadedKey === `${provider}:${days}` ? rawData : null
@@ -2499,17 +2518,54 @@ window.__ModuleLoader__.load({
                   { value: 'aliyun', label: t('sourceAliyun') },
                   { value: 'deepseek', label: t('sourceDeepseek') },
                 ],
-                onChange: (v) => setProvider(v),
+                onChange: (v) => {
+                  setProvider(v)
+                  if (v === 'aliyun' && days > 62) setDays(30)
+                },
               }),
               h(Segmented, {
-                value: days,
-                options: [
-                  { value: 7, label: t('range7') },
-                  { value: 30, label: t('range30') },
-                  { value: 90, label: t('range90') },
-                ],
-                onChange: (v) => setDays(v),
+                value: customRange ? 'custom' : days,
+                options: provider === 'aliyun'
+                  ? [
+                      { value: 7, label: t('range7') },
+                      { value: 30, label: t('range30') },
+                    ]
+                  : [
+                      { value: 7, label: t('range7') },
+                      { value: 30, label: t('range30') },
+                      { value: 90, label: t('range90') },
+                    ],
+                onChange: (v) => {
+                  setFromDay('')
+                  setToDay('')
+                  setDays(v)
+                },
               }),
+              h('input', {
+                className: 'ub-input',
+                type: 'date',
+                value: fromDay,
+                'aria-label': t('dateFrom'),
+                onChange: (event) => setFromDay(event.target.value),
+              }),
+              h('span', { style: { color: 'var(--dsw-alias-label-tertiary)', fontSize: 12 } }, '~'),
+              h('input', {
+                className: 'ub-input',
+                type: 'date',
+                value: toDay,
+                'aria-label': t('dateTo'),
+                onChange: (event) => setToDay(event.target.value),
+              }),
+              h(
+                'span',
+                {
+                  style: {
+                    fontSize: 11,
+                    color: rangeProblem ? 'var(--dsw-alias-state-error-primary)' : 'var(--dsw-alias-label-tertiary)',
+                  },
+                },
+                `${t('maxSpan')} ${maxSpanDays} ${t('daysUnit').trim()}`,
+              ),
             ),
             error ? h('div', { className: 'ub-note', 'data-tone': 'error' }, `${t('platformError')}: ${error}`) : null,
             isDeepseek
@@ -2784,6 +2840,7 @@ window.__ModuleLoader__.load({
       sourceAliyun: '阿里云百炼',
       sourceDeepseek: 'DeepSeek 官网',
       platformSourceHint: '平台日志',
+      maxSpan: '最长跨度',
       deepseekBalance: '官网余额',
       deepseekToppedUp: '充值余额',
       deepseekLoggedIn: '已登录 DeepSeek 平台',
@@ -2926,6 +2983,7 @@ window.__ModuleLoader__.load({
       sourceAliyun: 'Aliyun Bailian',
       sourceDeepseek: 'DeepSeek',
       platformSourceHint: 'platform logs',
+      maxSpan: 'max span',
       deepseekBalance: 'Balance',
       deepseekToppedUp: 'Topped up',
       deepseekLoggedIn: 'Signed in to DeepSeek',

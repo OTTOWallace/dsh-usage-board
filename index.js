@@ -30,6 +30,16 @@ const TZ = process.env.USAGE_BOARD_TZ || 'Asia/Shanghai'
 const MAX_RECENT = 120
 const DAY_RE = /^\d{4}-\d{2}-\d{2}$/
 
+/** 各提供商能接受的最大查询跨度（与各自模块内的限制保持一致）。 */
+const MAX_SPAN = { laozhang: 90, aliyun: 62, deepseek: 90 }
+
+/** 闭区间天数；非法或倒置返回 0。 */
+function spanDays(from, to) {
+  if (!isValidDay(from) || !isValidDay(to) || from > to) return 0
+  const ms = Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)
+  return Math.round(ms / 86400000) + 1
+}
+
 /** 合法且存在的 YYYY-MM-DD。 */
 function isValidDay(value) {
   if (typeof value !== 'string' || !DAY_RE.test(value)) return false
@@ -870,6 +880,23 @@ export function apply(ctx) {
   /* ------------------------------------------------ 平台面板：官网 API */
 
   async function buildBillingView(provider, range) {
+    const limit = MAX_SPAN[provider] || 120
+    if (range.custom === true) {
+      const span = spanDays(range.from, range.to)
+      if (span === 0) {
+        return { ok: false, source: provider, code: 'RANGE_INVALID', error: '日期区间不合法（需 from <= to，且为存在的日期）' }
+      }
+      if (span > limit) {
+        return {
+          ok: false,
+          source: provider,
+          code: 'RANGE_TOO_LONG',
+          maxDays: limit,
+          requestedDays: span,
+          error: `${provider} 最多查询 ${limit} 天，当前跨度 ${span} 天`,
+        }
+      }
+    }
     if (provider === 'deepseek') {
       const account = ctx.get('deepseekAccount') || null
       const data = await summarizeDeepseek({ days: range.days || 30, account })
