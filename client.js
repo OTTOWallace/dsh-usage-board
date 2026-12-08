@@ -2661,7 +2661,7 @@ window.__ModuleLoader__.load({
                   Section,
                   {
                     title: isDeepseek || isAliyun ? t('trendTitleAmount') : t('trendTitle'),
-                    hint: isDeepseek ? t('deepseekHint') : isAliyun ? t('aliyunBillingOnly') : t('platformLogsHint'),
+                    hint: isDeepseek ? t('deepseekHint') : isAliyun ? `${t('aliyunBillingOnly')} · ${t('aliyunFreeTierHint')}` : t('platformLogsHint'),
                     right: h(Legend, {
                       items: [
                         isDeepseek || isAliyun
@@ -2868,6 +2868,8 @@ window.__ModuleLoader__.load({
       deepseekNoModels: '该数据源没有模型维度的用量',
       deepseekHint: '余额来自官方接口；用量属平台网页私有接口',
       aliyunBillingOnly: '账单口径（免费额度内的调用不计入）',
+      aliyunFreeTierHint: '要看待抵扣的真实调用量请查百炼控制台用量页',
+      openConsole: '打开百炼控制台',
       trendTitleAmount: '每日计费金额',
       aliyunAmountLegend: '金额（元）',
       metered: '计量',
@@ -3014,6 +3016,8 @@ window.__ModuleLoader__.load({
       deepseekNoModels: 'This source has no per-model usage',
       deepseekHint: 'Balance from the official API; usage from a private platform endpoint',
       aliyunBillingOnly: 'Billing view; free-tier calls are not counted',
+      aliyunFreeTierHint: 'check the Bailian console usage page for real call volume',
+      openConsole: 'Open console',
       trendTitleAmount: 'Daily billed amount',
       aliyunAmountLegend: 'Amount (CNY)',
       metered: 'Metered',
