@@ -2478,11 +2478,14 @@ window.__ModuleLoader__.load({
             provider: isAliyun ? 'aliyun' : 'laozhang',
             model: m.model,
             name: m.model,
-            calls: Number(m.calls) || 0,
-            tokens: Number(m.tokens ?? m.usage) || 0,
-            amount: Number(m.quota ? m.quota / 500000 : m.amount) || 0,
+            // 阿里云没有调用次数；它的 usage 混着 token/张/秒，不能当 token 用
+            calls: isAliyun ? 0 : Number(m.calls) || 0,
+            tokens: isAliyun ? (Number(m.input) || 0) + (Number(m.output) || 0) : Number(m.tokens) || 0,
+            amount: isAliyun ? Number(m.amount) || 0 : (Number(m.quota) || 0) / 500000,
           }))
       const sankeyValue = isAliyun ? 'amount' : 'tokens'
+      // Sankey 内部会丢掉 value<=0 的行，外层必须按同一口径判断有没有可画的流
+      const sankeyHasValue = sankeyRows.some((row) => (sankeyValue === 'amount' ? row.amount : row.tokens) > 0)
 
       const daysList = isAliyun
         ? ((data && data.days) || []).map((d) => ({ day: d.day, calls: 0, input: d.input, output: d.output, tokens: d.usage, amount: d.amount, cacheRead: 0, cacheWrite: 0 }))
@@ -2629,12 +2632,14 @@ window.__ModuleLoader__.load({
                     }),
                   ]),
             ),
-            !isDeepseek && sankeyRows.length > 0
+            !isDeepseek && sankeyHasValue
               ? h(
                   Section,
                   {
                     title: t('flowTitle'),
-                    hint: isAliyun ? `${t('aliyunAmountLegend')} · ${t('platformSourceHint')}` : `${t('metricTokens')} · ${t('platformSourceHint')}`,
+                    hint: isAliyun
+                      ? `${t('aliyunAmountLegend')} · ${t('platformSourceHint')}${data && Number(data.otherAmount) > 0 ? ` · ${t('unclassifiedAmount')}` : ''}`
+                      : `${t('metricTokens')} · ${t('platformSourceHint')}`,
                   },
                   h(Sankey, {
                     models: sankeyRows,
@@ -2806,6 +2811,8 @@ window.__ModuleLoader__.load({
       flowHintTokens: '请求 → 模型（按 Token 占比）',
       flowHintCalls: '请求 → 模型（按调用次数）',
       myRequests: '我的请求',
+      totalSpend: '总花费',
+      unclassifiedAmount: '含未归类金额',
       otherModels: '其他 {count} 个模型',
       trendTitle: 'Token 用量情况',
       trendHint: '按天统计 Token 消耗量',
@@ -2950,6 +2957,8 @@ window.__ModuleLoader__.load({
       flowHintTokens: 'Requests to models by token share',
       flowHintCalls: 'Requests to models by call count',
       myRequests: 'My requests',
+      totalSpend: 'Total spend',
+      unclassifiedAmount: 'includes unclassified amount',
       otherModels: '{count} more models',
       trendTitle: 'Token usage',
       trendHint: 'Daily token consumption',
