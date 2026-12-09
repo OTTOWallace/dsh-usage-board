@@ -282,7 +282,7 @@ export function apply(ctx) {
     flushTimer = setTimeout(() => {
       flushTimer = null
       void flushRecords()
-    }, 800)
+    }, 200)
     if (typeof flushTimer.unref === 'function') flushTimer.unref()
   }
 
