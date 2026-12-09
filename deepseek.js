@@ -96,6 +96,28 @@ function pickArray(payload) {
   return null
 }
 
+const TZ = process.env.USAGE_BOARD_TZ || 'Asia/Shanghai'
+const DAY_FMT = new Intl.DateTimeFormat('en-CA', { timeZone: TZ, year: 'numeric', month: '2-digit', day: '2-digit' })
+
+/** 'YYYY-MM-DD' 在看板时区下当天 00:00 的毫秒时间戳。 */
+function dayStartMs(day) {
+  const [y, m, d] = day.split('-').map(Number)
+  const guess = Date.UTC(y, m - 1, d, 0, 0, 0)
+  return guess - tzOffsetMinutes() * 60000
+}
+
+/** 看板时区相对 UTC 的偏移分钟数（东八区 = 480）。 */
+function tzOffsetMinutes() {
+  const parts = new Intl.DateTimeFormat('en-US', {
+    timeZone: TZ, hour12: false,
+    year: 'numeric', month: '2-digit', day: '2-digit',
+    hour: '2-digit', minute: '2-digit', second: '2-digit',
+  }).formatToParts(new Date())
+  const get = (type) => Number((parts.find((p) => p.type === type) || {}).value)
+  const asUTC = Date.UTC(get('year'), get('month') - 1, get('day'), get('hour') % 24, get('minute'), get('second'))
+  return Math.round((asUTC - Date.now()) / 60000)
+}
+
 function pickDayKey(entry) {
   for (const key of ['date', 'day', 'stat_date', 'statDate', 'timestamp', 'time']) {
     const value = entry[key]
@@ -103,7 +125,7 @@ function pickDayKey(entry) {
     if (typeof value === 'number' && value > 1e9) {
       const ms = value > 1e12 ? value : value * 1000
       const date = new Date(ms)
-      if (!Number.isNaN(date.getTime())) return date.toISOString().slice(0, 10)
+      if (!Number.isNaN(date.getTime())) return DAY_FMT.format(date)
     }
   }
   return ''
@@ -146,10 +168,10 @@ function parseSeries(body, valueKeys) {
   return { ok: true, rows, models }
 }
 
-async function fetchUsagePath(session, path, days) {
-  const end = Math.floor(Date.now() / 1000)
-  const start = end - Math.max(1, days) * 86400
-  const tzMinutes = -new Date().getTimezoneOffset() // 东八区 = 480
+async function fetchUsagePath(session, path, days, bounds = null) {
+  const end = bounds && bounds.end ? bounds.end : Math.floor(Date.now() / 1000)
+  const start = bounds && bounds.start ? bounds.start : end - Math.max(1, days) * 86400
+  const tzMinutes = tzOffsetMinutes() // 按看板时区，而不是宿主 OS 时区
   const url = `${session.origin}${path}?start=${start}&end=${end}&tz=${tzMinutes}`
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), 10000)
@@ -182,8 +204,8 @@ async function fetchUsagePath(session, path, days) {
 /** 同时取 token 与金额两路；任一路可独立成功。 */
 async function readPlatformUsage(session, days) {
   const [amountRes, costRes] = await Promise.all([
-    fetchUsagePath(session, USAGE_PATHS.amount, days),
-    fetchUsagePath(session, USAGE_PATHS.cost, days),
+    fetchUsagePath(session, USAGE_PATHS.amount, days, bounds),
+    fetchUsagePath(session, USAGE_PATHS.cost, days, bounds),
   ])
   const amount = amountRes.ok ? parseSeries(amountRes.body, ['total_tokens', 'tokens', 'amount', 'usage', 'value']) : { ok: false, error: amountRes.error }
   const cost = costRes.ok ? parseSeries(costRes.body, ['cost', 'total_cost', 'amount', 'spend', 'cny_amount', 'value']) : { ok: false, error: costRes.error }
@@ -214,7 +236,12 @@ async function readPlatformUsage(session, days) {
   }
 }
 
-export async function summarize({ days = 30, account = null } = {}) {
+export async function summarize({ days = 30, from = '', to = '', account = null } = {}) {
+  // 自定义区间按看板时区换算成秒级起止，避免「选了日期却查最近 30 天」
+  const bounds =
+    from !== '' && to !== '' && /^\d{4}-\d{2}-\d{2}$/.test(from) && /^\d{4}-\d{2}-\d{2}$/.test(to)
+      ? { start: Math.floor(dayStartMs(from) / 1000), end: Math.floor((dayStartMs(to) + 86399999) / 1000) }
+      : null
   const apiKey = await resolveApiKey()
   const notes = []
   const errors = []

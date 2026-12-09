@@ -139,16 +139,49 @@ async function fetchPage(account, page) {
     session = null
     throw new Error(`unauthorized (HTTP ${res.status})`)
   }
-  const body = await res.json().catch(() => ({}))
+  if (!res.ok) throw new Error(`log page ${page}: HTTP ${res.status}`)
+  let body
+  try {
+    body = await res.json()
+  } catch {
+    throw new Error(`log page ${page}: non-JSON response`)
+  }
   if (body?.success === false) throw new Error(body?.message || 'log request failed')
   const data = body?.data
   if (Array.isArray(data)) return data
   if (Array.isArray(data?.items)) return data.items
-  return []
+  // 结构不认识必须报错，不能当成「翻到底了」
+  throw new Error(`log page ${page}: unknown payload shape`)
 }
 
 function dayOf(ms) {
   return DAY_FMT.format(new Date(ms))
+}
+
+/** 指定时刻在 TZ 下的 UTC 偏移（毫秒）。 */
+function tzOffsetMs(ts) {
+  const parts = new Intl.DateTimeFormat('en-US', {
+    timeZone: TZ, hour12: false,
+    year: 'numeric', month: '2-digit', day: '2-digit',
+    hour: '2-digit', minute: '2-digit', second: '2-digit',
+  }).formatToParts(new Date(ts))
+  const get = (type) => Number((parts.find((p) => p.type === type) || {}).value)
+  const asUTC = Date.UTC(get('year'), get('month') - 1, get('day'), get('hour') % 24, get('minute'), get('second'))
+  return asUTC - ts
+}
+
+/** 'YYYY-MM-DD' 在 TZ 下当天 00:00:00 的毫秒时间戳。 */
+function startOfDay(day) {
+  const [y, m, d] = day.split('-').map(Number)
+  const guess = Date.UTC(y, m - 1, d, 0, 0, 0)
+  return guess - tzOffsetMs(guess)
+}
+
+/** 'YYYY-MM-DD' 在 TZ 下当天最后一毫秒。 */
+function endOfDay(day) {
+  const [y, m, d] = day.split('-').map(Number)
+  const next = Date.UTC(y, m - 1, d + 1, 0, 0, 0)
+  return next - tzOffsetMs(next) - 1
 }
 
 const emptyTotals = () => ({ calls: 0, input: 0, output: 0, tokens: 0, quota: 0 })
@@ -186,9 +219,9 @@ async function summarizeOnce({ days, customFrom, customTo, cacheKey }) {
     }
   }
 
-  const from = customFrom ? new Date(`${customFrom}T00:00:00`).getTime() : Date.now() - (days - 1) * 86400000
-  const toTs = customTo ? Math.floor(new Date(`${customTo}T23:59:59`).getTime() / 1000) : null
-  const fromTs = Math.floor(new Date(dayOf(from) + 'T00:00:00').getTime() / 1000)
+  const from = customFrom ? startOfDay(customFrom) : Date.now() - (days - 1) * 86400000
+  const toTs = customTo ? Math.floor(endOfDay(customTo) / 1000) : null
+  const fromTs = Math.floor(startOfDay(dayOf(from)) / 1000)
 
   const byModel = new Map()
   const byDay = new Map()
@@ -227,7 +260,8 @@ async function summarizeOnce({ days, customFrom, customTo, cacheKey }) {
         continue
       }
       if (result.items.length === 0) {
-        stop = true
+        // 只有确认是空页才收尾；本批有失败页时不把空当成「到底」
+        if (!results.some((r) => r.error)) stop = true
         continue
       }
       for (const item of result.items) {
@@ -246,7 +280,7 @@ async function summarizeOnce({ days, customFrom, customTo, cacheKey }) {
         collected.push(item)
       }
     }
-    if (pages >= MAX_PAGES) truncated = true
+    if (pages >= MAX_PAGES && !stop) truncated = true
   }
 
   for (const item of collected) {
@@ -292,8 +326,10 @@ async function summarizeOnce({ days, customFrom, customTo, cacheKey }) {
     totals.quota += quota
   }
 
+  const partial = fatal === '' && errors.length > 0
   const data = {
     ok: fatal === '' ,
+    partial,
     source: 'laozhang',
     ...(fatal === '' ? {} : { error: fatal }),
     base: BASE,
@@ -314,6 +350,7 @@ async function summarizeOnce({ days, customFrom, customTo, cacheKey }) {
     errors,
     fetchedAt: Date.now(),
   }
-  if (data.ok) cache = { at: Date.now(), key: cacheKey, data }
+  // 部分页失败的结果不缓存，避免把缺数据当完整结果复用 5 分钟
+  if (data.ok && !partial) cache = { at: Date.now(), key: cacheKey, data }
   return data
 }

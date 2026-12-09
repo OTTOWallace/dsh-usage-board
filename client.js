@@ -12,7 +12,6 @@ window.__ModuleLoader__.load({
     const h = React.createElement
 
     const NS = 'usageBoard'
-    const PANEL_ID = 'usage-board'
     const LOCAL_PANEL = 'usage-board:local'
     const PLATFORM_PANEL = 'usage-board:platform'
 
@@ -29,7 +28,6 @@ window.__ModuleLoader__.load({
 
     const INPUT_COLOR = '#5b8def'
     const OUTPUT_COLOR = '#3fb6a3'
-    const CACHE_READ_COLOR = '#a06cd5'
     const CACHE_WRITE_COLOR = '#e8934a'
 
     /* ---------------------------------------------------------------- utils */
@@ -69,42 +67,6 @@ window.__ModuleLoader__.load({
     function shortDay(day) {
       const parts = String(day).split('-')
       return parts.length === 3 ? `${parts[1]}-${parts[2]}` : String(day)
-    }
-
-    function aggregateProviders(rows) {
-      const map = new Map()
-      for (const row of rows) {
-        const key = row.provider || 'unknown'
-        let entry = map.get(key)
-        if (entry === undefined) {
-          entry = {
-            provider: key,
-            model: key,
-            calls: 0,
-            ok: 0,
-            err: 0,
-            missing: 0,
-            input: 0,
-            output: 0,
-            cacheRead: 0,
-            cacheWrite: 0,
-            reasoning: 0,
-            tokens: 0,
-          }
-          map.set(key, entry)
-        }
-        entry.calls += row.calls || 0
-        entry.ok += row.ok || 0
-        entry.err += row.err || 0
-        entry.missing += row.missing || 0
-        entry.input += row.input || 0
-        entry.output += row.output || 0
-        entry.cacheRead += row.cacheRead || 0
-        entry.cacheWrite += row.cacheWrite || 0
-        entry.reasoning += row.reasoning || 0
-        entry.tokens += row.tokens || 0
-      }
-      return [...map.values()].sort((a, b) => b.tokens - a.tokens)
     }
 
     async function getJson(url, timeoutMs = 12000) {
@@ -970,7 +932,9 @@ window.__ModuleLoader__.load({
       }
       if (max <= 0) max = 1
 
-      const ticks = [...new Set([0, 0.25, 0.5, 0.75, 1].map((f) => Math.round(max * f)))].filter(
+      const isAmountAxis = valueKey === 'amount'
+      const rawTicks = [0, 0.25, 0.5, 0.75, 1].map((f) => max * f)
+      const ticks = [...new Set(rawTicks.map((v) => (isAmountAxis ? Number(v.toFixed(2)) : Math.round(v))))].filter(
         (v) => v >= 0,
       )
       const labelEvery = Math.max(1, Math.ceil(n / 10))
@@ -1184,75 +1148,6 @@ window.__ModuleLoader__.load({
 
     /* -------------------------------------------------------------- Table */
 
-    function ModelTable({ models, metric, dimension, t, palette = PALETTE_LIGHT }) {
-      if (models.length === 0) return h('div', { style: S.empty }, t('empty'))
-      const rows = [...models].sort((a, b) => (metric === 'calls' ? b.calls - a.calls : b.tokens - a.tokens))
-      const total = rows.reduce((sum, m) => sum + (metric === 'calls' ? m.calls : m.tokens), 0) || 1
-      return h(
-        'div',
-        { style: { overflowX: 'auto' } },
-        h(
-          'table',
-          { style: S.table },
-          h(
-            'thead',
-            null,
-            h(
-              'tr',
-              null,
-              h('th', { style: Object.assign({}, S.th, S.thFirst) }, t('model')),
-              h('th', { style: S.th }, t('calls')),
-              h('th', { style: S.th }, t('failed')),
-              h('th', { style: S.th }, t('input')),
-              h('th', { style: S.th }, t('output')),
-              h('th', { style: S.th }, t('cacheRead')),
-              h('th', { style: S.th }, t('tokens')),
-              h('th', { style: S.th }, t('share')),
-            ),
-          ),
-          h(
-            'tbody',
-            null,
-            rows.map((m, index) => {
-              const value = metric === 'calls' ? m.calls : m.tokens
-              const share = value / total
-              const color = palette[index % palette.length]
-              return h(
-                'tr',
-                { key: `${m.provider}/${m.model}` },
-                h(
-                  'td',
-                  { style: Object.assign({}, S.td, S.tdFirst) },
-                  h(
-                    'div',
-                    { style: S.modelCell },
-                    h('span', { style: Object.assign({}, S.dot, { background: color }) }),
-                    h('span', { style: S.modelName, title: m.model }, m.model),
-                    dimension === 'provider' ? null : h('span', { style: S.providerTag }, m.provider),
-                  ),
-                ),
-                h('td', { style: S.td }, fmtFull(m.calls)),
-                h('td', { style: S.td }, fmtFull(m.input)),
-                h('td', { style: S.td }, fmtFull(m.output)),
-                h('td', { style: S.td }, fmtFull(m.cacheRead)),
-                h('td', { style: Object.assign({}, S.td, { fontWeight: 600 }) }, fmtFull(m.tokens)),
-                h(
-                  'td',
-                  { style: S.td },
-                  h(
-                    'div',
-                    { style: { display: 'flex', alignItems: 'center', gap: 6, justifyContent: 'flex-end' } },
-                    h('div', { style: S.barTrack }, h('div', { style: { width: `${Math.max(2, share * 100)}%`, height: '100%', background: color } })),
-                    h('span', { style: { width: 40, textAlign: 'right', color: 'var(--dsw-alias-label-tertiary)' } }, `${(share * 100).toFixed(1)}%`),
-                  ),
-                ),
-              )
-            }),
-          ),
-        ),
-      )
-    }
-
     function PlatformTable({ data, kind, t, palette = PALETTE_LIGHT }) {
       if (data === null) return h('div', { style: S.empty }, t('platformLoading'))
       if (data.ok !== true) {
@@ -1341,82 +1236,6 @@ window.__ModuleLoader__.load({
         data.coverage && data.coverage.truncated
           ? h('div', { className: 'ub-note', style: { marginTop: 6 } }, t('platformTruncated'))
           : null,
-      )
-    }
-
-    function AliyunTable({ data, t, palette = PALETTE_LIGHT }) {
-      if (data === null) {
-        return h('div', { style: S.empty }, t('aliyunLoading'))
-      }
-      if (data.ok !== true) {
-        return h('div', { style: S.empty }, `${t('aliyunError')}: ${data.error || '-'}`)
-      }
-      const totalUsage = data.total && Number.isFinite(Number(data.total.usage)) ? Number(data.total.usage) : 0
-      const totalAmount = data.total && Number.isFinite(Number(data.total.amount)) ? Number(data.total.amount) : 0
-      const rows = Array.isArray(data.models) ? data.models : []
-      if (rows.length === 0) {
-        if (Array.isArray(data.errors) && data.errors.length > 0) {
-          return h('div', { style: S.empty }, `${t('aliyunError')}: ${data.errors[0].error || '-'}`)
-        }
-        return h('div', { style: S.empty }, t('aliyunEmpty'))
-      }
-      const total = rows.reduce((sum, m) => sum + m.usage, 0) || 1
-      return h(
-        'div',
-        { style: { overflowX: 'auto' } },
-        h(
-          'table',
-          { style: S.table },
-          h(
-            'thead',
-            null,
-            h(
-              'tr',
-              null,
-              h('th', { style: Object.assign({}, S.th, S.thFirst) }, t('model')),
-              h('th', { style: S.th }, t('input')),
-              h('th', { style: S.th }, t('output')),
-              h('th', { style: S.th }, t('tokens')),
-              h('th', { style: S.th }, t('share')),
-              h('th', { style: S.th }, t('amount')),
-            ),
-          ),
-          h(
-            'tbody',
-            null,
-            rows.map((m, index) => {
-              const color = palette[index % palette.length]
-              return h(
-                'tr',
-                { key: m.model },
-                h(
-                  'td',
-                  { style: Object.assign({}, S.td, S.tdFirst) },
-                  h(
-                    'div',
-                    { style: S.modelCell },
-                    h('span', { style: Object.assign({}, S.dot, { background: color }) }),
-                    h('span', { style: S.modelName, title: m.model }, m.model),
-                  ),
-                ),
-                h('td', { style: S.td }, fmtFull(m.input)),
-                h('td', { style: S.td }, fmtFull(m.output)),
-                h('td', { style: Object.assign({}, S.td, { fontWeight: 600 }) }, fmtFull(m.usage)),
-                h(
-                  'td',
-                  { style: S.td },
-                  h(
-                    'div',
-                    { style: { display: 'flex', alignItems: 'center', gap: 6, justifyContent: 'flex-end' } },
-                    h('div', { style: S.barTrack }, h('div', { style: { width: `${Math.max(2, (m.usage / total) * 100)}%`, height: '100%', background: color } })),
-                    h('span', { style: { width: 40, textAlign: 'right', color: 'var(--dsw-alias-label-tertiary)' } }, `${((m.usage / total) * 100).toFixed(1)}%`),
-                  ),
-                ),
-                h('td', { style: S.td }, `¥ ${(Number(m.amount) || 0).toFixed(4)}`),
-              )
-            }),
-          ),
-        ),
       )
     }
 
@@ -1541,544 +1360,6 @@ window.__ModuleLoader__.load({
         }
         return this.props.children
       }
-    }
-
-    function UsageBoardPage(props) {
-      const [days, setDays] = React.useState(30)
-      const [metric, setMetric] = React.useState('tokens')
-      const [data, setData] = React.useState(null)
-      const [error, setError] = React.useState('')
-      const [busy, setBusy] = React.useState(false)
-      const [importing, setImporting] = React.useState(false)
-      const [platform, setPlatform] = React.useState(null)
-      const [aliyun, setAliyun] = React.useState(null)
-      const [laozhang, setLaozhang] = React.useState(null)
-      const [source, setSource] = React.useState('local')
-      const [fromDay, setFromDay] = React.useState('')
-      const [toDay, setToDay] = React.useState('')
-      const [dimension, setDimension] = React.useState('model')
-      const [tab, setTab] = React.useState('models')
-      const themeSource = props.themeSource
-      const dark = React.useSyncExternalStore(
-        themeSource && typeof themeSource.subscribe === 'function' ? themeSource.subscribe : () => () => {},
-        themeSource && typeof themeSource.getSnapshot === 'function' ? themeSource.getSnapshot : () => 'light',
-        () => 'light',
-      )
-      const palette = dark === 'dark' ? PALETTE_DARK : PALETTE_LIGHT
-      const [tick, setTick] = React.useState(0)
-      const [note, setNote] = React.useState('')
-      const [noteTone, setNoteTone] = React.useState('info')
-      const lastDays = React.useRef(days)
-
-      const dict = zh
-      const t =
-        typeof props.t === 'function'
-          ? props.t
-          : (key, params) => {
-              const text = dict[key] || key
-              if (params === undefined) return text
-              return String(text).replace(/\{(\w+)\}/g, (_, name) => (params[name] === undefined ? '' : String(params[name])))
-            }
-
-      const customRange = /^\d{4}-\d{2}-\d{2}$/.test(fromDay) && /^\d{4}-\d{2}-\d{2}$/.test(toDay)
-      const rangeQuery = customRange ? `from=${fromDay}&to=${toDay}` : `days=${days}`
-
-      React.useEffect(() => {
-        let alive = true
-        setBusy(true)
-        getJson(`/api/usage-board/summary?${rangeQuery}`)
-          .then((payload) => {
-            if (!alive) return
-            setData(payload)
-            setError('')
-          })
-          .catch((err) => {
-            if (!alive) return
-            setError(err?.message === 'timeout' ? t('errTimeout') : err?.message || String(err))
-          })
-          .finally(() => {
-            if (alive) setBusy(false)
-          })
-        return () => {
-          alive = false
-        }
-      }, [rangeQuery, tick])
-
-      React.useEffect(() => {
-        const timer = setInterval(() => {
-          if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return
-          setTick((v) => v + 1)
-        }, 45000)
-        return () => clearInterval(timer)
-      }, [])
-
-      React.useEffect(() => {
-        let alive = true
-        getJson('/api/usage-board/platform')
-          .then((payload) => {
-            if (alive) setPlatform(payload)
-          })
-          .catch(() => {})
-        return () => {
-          alive = false
-        }
-      }, [tick])
-
-      React.useEffect(() => {
-        let alive = true
-        getJson(`/api/usage-board/laozhang?${customRange ? rangeQuery : `days=${days > 0 ? days : 30}`}`, 60000)
-          .then((payload) => {
-            if (alive) setLaozhang(payload)
-          })
-          .catch((err) => {
-            if (alive) setLaozhang({ ok: false, error: err?.message === 'timeout' ? t('errTimeout') : err?.message || String(err) })
-          })
-        return () => {
-          alive = false
-        }
-      }, [days, tick])
-
-      React.useEffect(() => {
-        let alive = true
-        if (lastDays.current !== days) {
-          lastDays.current = days
-          setAliyun(null)
-        }
-        getJson(`/api/usage-board/aliyun?${customRange ? rangeQuery : `days=${days > 0 ? days : 30}`}`, 60000)
-          .then((payload) => {
-            if (alive) setAliyun(payload)
-          })
-          .catch((err) => {
-            if (alive) setAliyun({ ok: false, error: err?.message === 'timeout' ? t('errTimeout') : err?.message || String(err) })
-          })
-        return () => {
-          alive = false
-        }
-      }, [rangeQuery, days, tick])
-
-      async function runImport() {
-        setImporting(true)
-        setNote('')
-        try {
-          const res = await fetch('/api/usage-board/import', { method: 'POST' })
-          const body = await res.json()
-          if (!res.ok || body.ok !== true) throw new Error(body.error || `HTTP ${res.status}`)
-          const summary = body.summary || {}
-          setNote(
-            t('importDone', {
-              imported: summary.imported ?? 0,
-              skipped: summary.skipped ?? 0,
-              failed: summary.failed ?? 0,
-            }),
-          )
-          setNoteTone('info')
-          setTick((v) => v + 1)
-        } catch (err) {
-          setNote(`${t('importFailed')}: ${err?.message || err}`)
-          setNoteTone('error')
-        } finally {
-          setImporting(false)
-        }
-      }
-
-      const rangeOptions = [
-        { value: 7, label: t('range7') },
-        { value: 30, label: t('range30') },
-        { value: 90, label: t('range90') },
-        { value: 0, label: t('rangeAll') },
-      ]
-      const metricOptions = [
-        { value: 'tokens', label: t('metricTokens') },
-        { value: 'calls', label: t('metricCalls') },
-      ]
-
-      const emptyText = error ? t('loadFailed') : data === null ? t('loading') : t('empty')
-      const tKids = (key, params) => (key === 'empty' ? emptyText : t(key, params))
-      const collect = data?.collect || {}
-      const platformReady = laozhang !== null && laozhang.ok === true
-      const aliyunReady = aliyun !== null && aliyun.ok === true
-      const usePlatform = source === 'platform' && platformReady
-      const useAliyun = source === 'aliyun' && aliyunReady
-      const localModels = data?.models || []
-      const localHours = data?.hours || Array.from({ length: 24 }, (_, hour) => ({ hour, calls: 0, tokens: 0 }))
-      const localRange = data?.rangeTotal || { calls: 0, tokens: 0, input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }
-      const localToday = data?.today || { calls: 0, tokens: 0, input: 0, output: 0, cacheRead: 0 }
-
-      // 平台视角：老张平台日志（含本机以外的所有客户端）
-      const platformModels = platformReady
-        ? (laozhang.models || []).map((m) => ({
-            provider: 'laozhang',
-            model: m.model,
-            calls: m.calls,
-            input: m.input,
-            output: m.output,
-            cacheRead: 0,
-            cacheWrite: 0,
-            reasoning: 0,
-            tokens: m.tokens,
-          }))
-        : []
-      // 阿里云视角：账单口径，没有调用次数，只有计费 token 与金额
-      const aliyunModels = aliyunReady
-        ? (aliyun.models || []).map((m) => ({
-            provider: 'aliyun',
-            model: m.model,
-            calls: 0,
-            input: m.input,
-            output: m.output,
-            cacheRead: 0,
-            cacheWrite: 0,
-            reasoning: 0,
-            tokens: m.usage,
-            amount: m.amount,
-          }))
-        : []
-      const aliyunDays = aliyunReady
-        ? (aliyun.days || []).map((d) => ({
-            day: d.day,
-            calls: 0,
-            input: d.input,
-            output: d.output,
-            cacheRead: 0,
-            cacheWrite: 0,
-            tokens: d.usage,
-            amount: d.amount,
-          }))
-        : []
-
-      const viewModels = useAliyun ? aliyunModels : usePlatform ? platformModels : localModels
-      const viewHours = useAliyun
-        ? Array.from({ length: 24 }, (_, hour) => ({ hour, calls: 0, tokens: 0 }))
-        : usePlatform
-          ? laozhang.hours || localHours
-          : localHours
-      const viewTotal = useAliyun
-        ? {
-            calls: 0,
-            tokens: aliyun.total ? aliyun.total.usage : 0,
-            input: aliyun.total ? aliyun.total.input : 0,
-            output: aliyun.total ? aliyun.total.output : 0,
-            cacheRead: 0,
-            cacheWrite: 0,
-          }
-        : usePlatform
-          ? {
-              calls: laozhang.total.calls,
-              tokens: laozhang.total.tokens,
-              input: laozhang.total.input,
-              output: laozhang.total.output,
-              cacheRead: 0,
-              cacheWrite: 0,
-            }
-          : localRange
-      const todayKey = (data && data.today && data.today.day) || dayOf(new Date())
-      const platformToday = usePlatform ? (laozhang.days || []).find((d) => d.day === todayKey) : null
-      const aliyunToday = useAliyun ? (aliyun.days || []).find((d) => d.day === todayKey) : null
-      const today = useAliyun
-        ? aliyunToday
-          ? { day: todayKey, calls: 0, tokens: aliyunToday.usage, input: aliyunToday.input, output: aliyunToday.output, cacheRead: 0 }
-          : { calls: 0, tokens: 0, input: 0, output: 0, cacheRead: 0 }
-        : usePlatform
-          ? platformToday || { calls: 0, tokens: 0, input: 0, output: 0, cacheRead: 0 }
-          : localToday
-      const viewRecent = useAliyun
-        ? []
-        : usePlatform
-          ? (laozhang.recent || []).map((r) => ({
-              ts: r.ts,
-              provider: 'laozhang',
-              model: r.model,
-              input: r.input,
-              output: r.output,
-              tokens: r.tokens,
-              ms: 0,
-              ok: 1,
-              err: '',
-            }))
-          : data && Array.isArray(data.recent)
-            ? data.recent
-            : []
-      const viewData = useAliyun
-        ? { days: aliyunDays, range: aliyun.range || { from: null, to: null } }
-        : usePlatform
-          ? { days: laozhang.days || [], range: laozhang.range || { from: null, to: null } }
-          : data
-      const dayList = viewData === null ? [] : daysWithGaps(viewData)
-      const rangeTotal = viewTotal
-      const models = dimension === 'provider' && !usePlatform && !useAliyun ? aggregateProviders(viewModels) : viewModels
-      const hours = viewHours
-      const cacheRate =
-        usePlatform || useAliyun || rangeTotal.input + rangeTotal.cacheRead <= 0
-          ? null
-          : (rangeTotal.cacheRead / (rangeTotal.input + rangeTotal.cacheRead)) * 100
-      const emptyTextFor = (key, params) => tKids(key, params)
-
-      const page = h(
-        'div',
-        { style: S.page },
-        h(
-          'div',
-          { style: S.bar },
-          h(
-            'div',
-            { style: S.barTitle },
-            h('div', { style: S.title }, t('panelTitle')),
-            h(
-              'div',
-              { style: S.subtitle },
-              `${t('subtitle')}${collect.records ? ` · ${t('records')} ${fmtFull(collect.records)}` : ''}${busy ? ` · ${t('loading')}` : ''}`,
-            ),
-          ),
-          h(
-            'button',
-            { className: 'ub-btn', type: 'button', onClick: () => setTick((v) => v + 1), disabled: busy },
-            busy ? t('loading') : t('refresh'),
-          ),
-        ),
-        h(
-          'div',
-          { style: S.body },
-          h(
-            'div',
-            { style: S.inner },
-            source === 'platform' && !platformReady && laozhang !== null
-              ? h('div', { className: 'ub-note', 'data-tone': 'error' }, `${t('platformError')}: ${laozhang.error || '-'}`)
-              : source === 'aliyun' && !aliyunReady && aliyun !== null
-                ? h('div', { className: 'ub-note', 'data-tone': 'error' }, `${t('platformError')}: ${aliyun.error || '-'}`)
-                : null,
-            error
-              ? h(
-                  'div',
-                  {
-                    style: {
-                      padding: '10px 12px',
-                      borderRadius: 8,
-                      border: '1px solid var(--dsw-alias-state-error-primary)',
-                      color: 'var(--dsw-alias-state-error-primary)',
-                      fontSize: 12,
-                    },
-                  },
-                  `${t('loadFailed')}: ${error}`,
-                )
-              : null,
-            h(
-              'div',
-              { style: S.toolbar },
-              h(Segmented, {
-                value: source,
-                options: [
-                  { value: 'local', label: t('sourceLocal') },
-                  { value: 'platform', label: t('sourcePlatform') },
-                  { value: 'aliyun', label: t('sourceAliyun') },
-                ],
-                onChange: (v) => setSource(v),
-              }),
-              h(Segmented, { value: days, options: rangeOptions, onChange: (v) => setDays(v) }),
-              h(Segmented, { value: metric, options: metricOptions, onChange: (v) => setMetric(v) }),
-              usePlatform || useAliyun
-                ? null
-                : h(Segmented, {
-                    value: dimension,
-                    options: [
-                      { value: 'model', label: t('dimModel') },
-                      { value: 'provider', label: t('dimProvider') },
-                    ],
-                    onChange: (v) => setDimension(v),
-                  }),
-              h('div', { style: { flex: 1 } }),
-              h(
-                'button',
-                { className: 'ub-btn', type: 'button', onClick: runImport, disabled: importing },
-                importing ? t('importing') : t('importHistory'),
-              ),
-              note
-                ? h('span', { className: 'ub-note', 'data-tone': noteTone === 'error' ? 'error' : undefined }, note)
-                : null,
-            ),
-            h(
-              'div',
-              { style: S.cards },
-              ...(useAliyun
-                ? [
-                    h(Card, {
-                      key: 'a1',
-                      label: t('todayTokens'),
-                      value: fmtNumber(today.tokens),
-                      sub: t('aliyunBillingOnly'),
-                    }),
-                    h(Card, {
-                      key: 'a2',
-                      label: t('aliyunAmount'),
-                      value: `¥ ${Number((aliyun.total && aliyun.total.amount) || 0).toFixed(2)}`,
-                      sub: aliyun.range ? `${aliyun.range.from} ~ ${aliyun.range.to}` : '',
-                    }),
-                    h(Card, {
-                      key: 'a3',
-                      label: t('rangeTokens'),
-                      value: fmtNumber(rangeTotal.tokens),
-                      sub: `${t('input')} ${fmtNumber(rangeTotal.input)} · ${t('output')} ${fmtNumber(rangeTotal.output)}`,
-                    }),
-                    h(Card, {
-                      key: 'a4',
-                      label: t('models'),
-                      value: String(models.length),
-                      sub: `${t('coverage')} ${aliyun.coverage ? `${aliyun.coverage.covered}/${aliyun.coverage.requested}` : '—'}`,
-                    }),
-                    h(Card, {
-                      key: 'a5',
-                      label: t('aliyunBalance'),
-                      value: aliyun.balance ? `¥ ${Number(aliyun.balance.available).toFixed(2)}` : '—',
-                      sub: aliyun.balance ? aliyun.balance.currency : '',
-                    }),
-                  ]
-                : [
-                    h(Card, {
-                      key: 'c1',
-                      label: t('todayCalls'),
-                      value: data === null ? '—' : fmtNumber(today.calls),
-                      sub: `${t('todayTokens')} ${data === null ? '—' : fmtNumber(today.tokens)}`,
-                    }),
-                    h(Card, {
-                      key: 'c2',
-                      label: t('rangeCalls'),
-                      value: data === null ? '—' : fmtNumber(rangeTotal.calls),
-                      sub: `${t('range')} ${days > 0 ? `${days}${t('daysUnit')}` : t('allTime')}`,
-                    }),
-                    h(Card, {
-                      key: 'c3',
-                      label: t('rangeTokens'),
-                      value: data === null ? '—' : fmtNumber(rangeTotal.tokens),
-                      sub: `${t('input')} ${data === null ? '—' : fmtNumber(rangeTotal.input)} · ${t('output')} ${data === null ? '—' : fmtNumber(rangeTotal.output)} · ${t('cacheRead')} ${data === null ? '—' : fmtNumber(rangeTotal.cacheRead)}`,
-                    }),
-                    h(Card, {
-                      key: 'c4',
-                      label: t('cacheHit'),
-                      value: data === null || cacheRate === null ? '—' : `${cacheRate.toFixed(1)}%`,
-                      sub: `${t('cacheRead')} ${data === null ? '—' : fmtNumber(rangeTotal.cacheRead)}`,
-                    }),
-                    h(Card, {
-                      key: 'c5',
-                      label: t('models'),
-                      value: data === null ? '—' : String(models.length),
-                      sub: `${t('records')} ${data === null ? '—' : fmtFull(collect.records || 0)}`,
-                    }),
-                  ]),
-            ),
-            h(
-              Section,
-              {
-                title: t('flowTitle'),
-                hint: `${metric === 'calls' ? t('flowHintCalls') : t('flowHintTokens')} · ${usePlatform ? t('sourcePlatformShort') : t('sourceLocalShort')}`,
-              },
-              h(Sankey, { models, metric, t: tKids, palette }),
-            ),
-            h(
-              Section,
-              {
-                title: metric === 'calls' ? t('trendTitleCalls') : t('trendTitle'),
-                hint: metric === 'calls' ? t('trendHintCalls') : t('trendHint'),
-                right: h(Legend, {
-                  items: [
-                    metric === 'calls'
-                      ? { label: t('calls'), color: '#6366f1' }
-                      : { label: t('metricTokens'), color: '#3b82f6' },
-                  ],
-                }),
-              },
-            ),
-            h(
-              Section,
-              {
-                title: t('detailTitle'),
-                hint: t('detailHint'),
-                right: h(Segmented, {
-                  value: tab,
-                  options: [
-                    { value: 'models', label: t('tabModels') },
-                    { value: 'hours', label: t('tabHours') },
-                    { value: 'platform', label: t('tabPlatform') },
-                    { value: 'recent', label: t('tabRecent') },
-                  ],
-                  onChange: (v) => setTab(v),
-                }),
-              },
-              tab === 'models'
-                ? h(ModelTable, { models, metric, dimension, t: tKids, palette })
-                : tab === 'hours'
-                  ? h(HourBars, { hours, metric, t: tKids })
-                  : tab === 'platform'
-                    ? h(
-                        'div',
-                        { style: { display: 'flex', flexDirection: 'column', gap: 20 } },
-                        usePlatform
-                          ? null
-                          : h(
-                              'div',
-                              null,
-                              h(
-                                'div',
-                                { style: S.subHead },
-                                h('span', { style: S.subTitle }, t('laozhangTitle')),
-                                laozhang && laozhang.ok
-                                  ? h(
-                                      'span',
-                                      { style: S.subStats },
-                                      `${t('calls')} ${fmtFull(laozhang.total.calls)} · ${t('tokens')} ${fmtNumber(laozhang.total.tokens)} · ${t('amount')} $${(laozhang.total.quota / 500000).toFixed(2)}`,
-                                    )
-                                  : null,
-                              ),
-                              h(PlatformTable, { data: laozhang, kind: 'laozhang', t: tKids, palette }),
-                            ),
-                        h(
-                          'div',
-                          null,
-                          h(
-                            'div',
-                            { style: S.subHead },
-                            h('span', { style: S.subTitle }, t('aliyunTitle')),
-                            aliyun && aliyun.ok
-                              ? h(
-                                  'span',
-                                  { style: S.subStats },
-                                  [
-                                    aliyun.balance && Number.isFinite(Number(aliyun.balance.available))
-                                      ? `${t('aliyunBalance')} ¥ ${Number(aliyun.balance.available).toFixed(2)}`
-                                      : null,
-                                    `${t('aliyunTokens')} ${fmtNumber(aliyun.total && aliyun.total.usage)}`,
-                                    `${t('aliyunAmount')} ¥ ${Number((aliyun.total && aliyun.total.amount) || 0).toFixed(2)}`,
-                                    aliyun.partial && aliyun.coverage ? `${t('coverage')} ${aliyun.coverage.covered}/${aliyun.coverage.requested}` : null,
-                                  ]
-                                    .filter(Boolean)
-                                    .join(' · '),
-                                )
-                              : null,
-                          ),
-                          h(AliyunTable, { data: aliyun, t: tKids, palette }),
-                        ),
-                      )
-                    : h(RecentList, { recent: viewRecent, t: tKids, tz: collect.tz }),
-            ),
-            h(
-              'div',
-              { style: S.foot },
-              h('span', { style: S.chip }, collect.hook ? t('collectOn') : t('collectWaiting')),
-              h('span', null, `${t('dataDir')} ${collect.dataDir || '-'}`),
-              collect.lastError ? h('span', { style: { color: 'var(--dsw-alias-state-error-primary)' } }, collect.lastError) : null,
-              platform === null
-                ? null
-                : platform.ok
-                  ? h(
-                      'span',
-                      null,
-                      `${t('platformTotal')}: $${Number(platform.approxUsd || 0).toFixed(2)}（${t('platformRaw')} ${fmtFull(platform.totalUsage)}）`,
-                    )
-                  : h('span', null, `${t('platformTotal')}: ${platform.error || '-'}`),
-            ),
-          ),
-        ),
-      )
-
-      return h(BoardBoundary, { t }, page)
     }
 
     /* ------------------------------------------------------- 本地面板（DSH 模型） */
@@ -2429,8 +1710,8 @@ window.__ModuleLoader__.load({
               return String(text).replace(/\{(\w+)\}/g, (_, name) => (params[name] === undefined ? '' : String(params[name])))
             }
 
-      const customRange =
-        /^\d{4}-\d{2}-\d{2}$/.test(fromDay) && /^\d{4}-\d{2}-\d{2}$/.test(toDay) && fromDay <= toDay
+      const bothDates = /^\d{4}-\d{2}-\d{2}$/.test(fromDay) && /^\d{4}-\d{2}-\d{2}$/.test(toDay)
+      const customRange = bothDates && fromDay <= toDay
       const rangeQuery = customRange ? `from=${fromDay}&to=${toDay}` : `days=${days}`
       const maxSpanDays = provider === 'aliyun' ? 62 : 90
       const spanOf = (from, to) => {
@@ -2598,13 +1879,15 @@ window.__ModuleLoader__.load({
                     h(Card, {
                       key: 'd1',
                       label: t('deepseekBalance'),
-                      value: data && data.balance ? `¥ ${Number(data.balance.total).toFixed(2)}` : '—',
-                      sub: data && data.balance ? `${t('deepseekToppedUp')} ¥ ${Number(data.balance.toppedUp).toFixed(2)}` : t('deepseekNoCredential'),
+                      value: data && data.balance ? `${data.balance.currency === 'USD' ? '$' : '¥'} ${Number(data.balance.total).toFixed(2)}` : '—',
+                      sub: data && data.balance
+                        ? `${t('deepseekToppedUp')} ${data.balance.currency === 'USD' ? '$' : '¥'} ${Number(data.balance.toppedUp).toFixed(2)}`
+                        : t('deepseekNoCredential'),
                     }),
                     h(Card, {
                       key: 'd2',
                       label: t('tokens'),
-                      value: deepseekUsage ? fmtNumber(total.tokens) : '—',
+                      value: deepseekUsage && total.tokens !== null && total.tokens !== undefined ? fmtNumber(total.tokens) : '—',
                       sub: deepseekUsage ? t('deepseekPlatformOk') : t('deepseekBalanceOnly'),
                     }),
                     h(Card, { key: 'd3', label: t('calls'), value: '—', sub: t('noCallsHint') }),
@@ -2736,18 +2019,6 @@ window.__ModuleLoader__.load({
         }),
         h('path', { d: 'M12 13.2v5.1', stroke: 'currentColor', strokeWidth: 1.5, strokeLinecap: 'round' }),
         h('path', { d: 'M9.7 16.2 12 18.5l2.3-2.3', stroke: 'currentColor', strokeWidth: 1.5, strokeLinecap: 'round', strokeLinejoin: 'round' }),
-      )
-    }
-
-    function PanelIcon({ size }) {
-      const s = Number(size) || 16
-      return h(
-        'svg',
-        { width: s, height: s, viewBox: '0 0 24 24', fill: 'none', 'aria-hidden': true, style: { display: 'block' } },
-        h('path', { d: 'M4 19h16', stroke: 'currentColor', strokeWidth: 1.6, strokeLinecap: 'round' }),
-        h('rect', { x: 5.5, y: 11, width: 3, height: 6, rx: 1, fill: 'currentColor' }),
-        h('rect', { x: 10.5, y: 7, width: 3, height: 10, rx: 1, fill: 'currentColor' }),
-        h('rect', { x: 15.5, y: 13, width: 3, height: 4, rx: 1, fill: 'currentColor', opacity: 0.55 }),
       )
     }
 

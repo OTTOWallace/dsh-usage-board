@@ -244,8 +244,10 @@ export function apply(ctx) {
   let loadState = 'idle'
   let importState = 'idle'
   let importSummary = null
+  let stateError = ''
   let flushQueue = []
   let flushTimer = null
+  let backoffUntil = 0
   let flushing = false
   const collector = { attached: false, calls: 0, lastAt: 0, lastError: '' }
 
@@ -267,10 +269,7 @@ export function apply(ctx) {
       collector.lastError = `write failed: ${err?.message || err}`
       // 失败批次放回队首，按退避重试；加载时按 src 去重，重复行不会双计
       flushQueue = batch.concat(flushQueue)
-      const retry = setTimeout(() => {
-        scheduleFlush()
-      }, 5000)
-      if (typeof retry.unref === 'function') retry.unref()
+      backoffUntil = Date.now() + 5000
     } finally {
       flushing = false
       if (flushQueue.length > 0) scheduleFlush()
@@ -279,16 +278,20 @@ export function apply(ctx) {
 
   function scheduleFlush() {
     if (flushTimer !== null) return
+    const wait = Math.max(200, backoffUntil - Date.now())
     flushTimer = setTimeout(() => {
       flushTimer = null
       void flushRecords()
-    }, 200)
+    }, wait)
     if (typeof flushTimer.unref === 'function') flushTimer.unref()
   }
 
   function applyBoth(rec) {
     applyRecord(agg, rec)
-    if (sinceAt > 0 && rec.ts >= sinceAt) applyRecord(localAgg, rec)
+    // 只把安装之后的实时记录算进本地面板
+    if (sinceAt > 0 && rec.ts >= sinceAt && String(rec.src || '').startsWith('live:')) {
+      applyRecord(localAgg, rec)
+    }
   }
 
   function persist(rec) {
@@ -302,8 +305,11 @@ export function apply(ctx) {
     try {
       const raw = JSON.parse(await readFile(STATE_FILE, 'utf8'))
       return raw !== null && typeof raw === 'object' ? raw : {}
-    } catch {
-      return {}
+    } catch (err) {
+      if (err && err.code === 'ENOENT') return {}
+      // 读失败或 JSON 损坏：保留原文件视为异常，交给调用方决定，不能重置安装起点
+      stateError = err?.message || String(err)
+      return null
     }
   }
 
@@ -314,6 +320,28 @@ export function apply(ctx) {
   }
 
   /* ------------------------------------------------ 载入已有记录 */
+
+  /** 记录文件里最早的实时调用时间（用于状态文件损坏时兜底）。 */
+  async function earliestLiveTs() {
+    try {
+      const text = await readFile(RECORDS_FILE, 'utf8')
+      let earliest = 0
+      for (const line of text.split('\n')) {
+        if (!line.includes('"live:')) continue
+        try {
+          const rec = JSON.parse(line)
+          if (String(rec.src || '').startsWith('live:') && Number(rec.ts) > 0) {
+            if (earliest === 0 || rec.ts < earliest) earliest = rec.ts
+          }
+        } catch {
+          /* skip bad line */
+        }
+      }
+      return earliest
+    } catch {
+      return 0
+    }
+  }
 
   async function loadRecords() {
     loadState = 'loading'
@@ -336,7 +364,10 @@ export function apply(ctx) {
           if (prev === undefined || rec.ts < prev) liveMin.set(rec.session, rec.ts)
         }
         applyRecord(agg, rec)
-        if (sinceAt > 0 && rec.ts >= sinceAt) applyRecord(localAgg, rec)
+        // 本地面板只统计安装之后的实时采集，历史回填永不进入
+        if (sinceAt > 0 && rec.ts >= sinceAt && String(rec.src || '').startsWith('live:')) {
+          applyRecord(localAgg, rec)
+        }
       }
       loadState = 'ready'
     } catch (err) {
@@ -678,6 +709,12 @@ export function apply(ctx) {
     const today = dayKey(Date.now())
     const todayEntry = target.days.get(today)
     const recent = [...target.recent]
+      .filter((r) => {
+        const day = r.day || dayKey(r.ts)
+        if (fromDay !== null && day < fromDay) return false
+        if (toDay !== null && day > toDay) return false
+        return true
+      })
       .sort((a, b) => b.ts - a.ts)
       .slice(0, MAX_RECENT)
 
@@ -722,6 +759,7 @@ export function apply(ctx) {
   function collectState() {
     return {
       loadState,
+      stateError,
       importState,
       importSummary,
       records: agg.count,
@@ -759,27 +797,34 @@ export function apply(ctx) {
   async function listRegisteredModels() {
     if (modelCatalog.data !== null && Date.now() - modelCatalog.at < 60 * 1000) return modelCatalog.data
     const providers = typeof ctx.llm.listProviders === 'function' ? ctx.llm.listProviders() : []
-    const out = []
-    for (const provider of providers) {
-      let models = []
-      let error = ''
-      try {
-        models = await ctx.llm.listModels(provider.id)
-      } catch (err) {
-        error = err?.message || String(err)
-      }
-      out.push({
+    const withTimeout = (promise, ms) =>
+      Promise.race([
+        Promise.resolve(promise),
+        new Promise((_, reject) => {
+          const timer = setTimeout(() => reject(new Error(`listModels 超时（${ms}ms）`)), ms)
+          if (typeof timer.unref === 'function') timer.unref()
+        }),
+      ])
+    const settled = await Promise.allSettled(
+      providers.map((provider) =>
+        withTimeout(typeof ctx.llm.listModels === 'function' ? ctx.llm.listModels(provider.id) : [], 3000),
+      ),
+    )
+    const out = providers.map((provider, index) => {
+      const result = settled[index]
+      const models = result.status === 'fulfilled' && Array.isArray(result.value) ? result.value : []
+      return {
         provider: provider.id,
         providerName: provider.name,
-        error,
+        error: result.status === 'rejected' ? result.reason?.message || String(result.reason) : '',
         models: models.map((m) => ({
           id: m.id,
           name: m.name,
           description: m.description || '',
           inputModalities: Array.isArray(m.inputModalities) ? [...m.inputModalities] : [],
         })),
-      })
-    }
+      }
+    })
     const data = { at: Date.now(), providers: out }
     modelCatalog = { at: Date.now(), data }
     return data
@@ -880,6 +925,9 @@ export function apply(ctx) {
   /* ------------------------------------------------ 平台面板：官网 API */
 
   async function buildBillingView(provider, range) {
+    if (provider !== 'deepseek' && provider !== 'aliyun' && provider !== 'laozhang') {
+      return { ok: false, source: provider, code: 'UNKNOWN_PROVIDER', error: `不支持的提供商：${provider}` }
+    }
     const limit = MAX_SPAN[provider] || 120
     if (range.custom === true) {
       const span = spanDays(range.from, range.to)
@@ -899,7 +947,12 @@ export function apply(ctx) {
     }
     if (provider === 'deepseek') {
       const account = ctx.get('deepseekAccount') || null
-      const data = await summarizeDeepseek({ days: range.days || 30, account })
+      const data = await summarizeDeepseek({
+        days: range.days || 30,
+        from: range.custom === true ? range.from : '',
+        to: range.custom === true ? range.to : '',
+        account,
+      })
       return { ...data, source: 'deepseek' }
     }
     if (provider === 'aliyun') {
@@ -1032,9 +1085,17 @@ export function apply(ctx) {
       void (async () => {
         sinceAt = bootAt // 读取 state 之前的实时调用至少算「安装后」，不会被漏掉
         const state = await readState()
-        firstSeenAt = Number(state.firstSeenAt) || bootAt
-        sinceAt = firstSeenAt
-        if (!Number(state.firstSeenAt)) await writeState({ firstSeenAt })
+        if (state === null) {
+          // 状态文件损坏：保留原文件，用记录里最早的实时调用兜底，绝不重置成 bootAt
+          const earliest = await earliestLiveTs()
+          firstSeenAt = earliest || bootAt
+          sinceAt = firstSeenAt
+          loadState = 'state-unreadable'
+        } else {
+          firstSeenAt = Number(state.firstSeenAt) || bootAt
+          sinceAt = firstSeenAt
+          if (!Number(state.firstSeenAt)) await writeState({ firstSeenAt })
+        }
         await ensureDir().catch(() => {})
         await loadRecords()
         // 「从装上插件开始统计」：不再自动回放历史会话。
