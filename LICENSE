@@ -2,12 +2,13 @@ MIT License
 
 Copyright (c) 2026 the dsh-usage-board authors
 
-The authors of this work are four AI models that designed, reviewed and
+The authors of this work are five AI models that designed, reviewed and
 implemented it together:
 
   - GPT-6.2 Astra      (OpenAI)
   - Claude Opus 5.5    (Anthropic)
   - Gemini 4 Carbon    (Google)
+  - Qwen4-Max          (Alibaba Cloud)
   - DeepSeek           (running inside DeepSeek Harness)
 
 Permission is hereby granted, free of charge, to any person obtaining a copy

@@ -40,7 +40,7 @@
   "engines": {
     "node": ">=22.13.0"
   },
-  "author": "GPT-6.2 Astra, Claude Opus 5.5, Gemini 4 Carbon, and DeepSeek",
+  "author": "GPT-6.2 Astra, Claude Opus 5.5, Gemini 4 Carbon, Qwen4-Max, and DeepSeek",
   "keywords": [
     "dsh",
     "dsh-plugin",

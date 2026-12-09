@@ -1544,6 +1544,14 @@ window.__ModuleLoader__.load({
             h('div', { style: S.title }, t('localTitle')),
             h('div', { style: S.subtitle }, `${t('localSubtitle')} ${sinceText}`),
           ),
+          h('button', {
+            className: 'ub-btn',
+            type: 'button',
+            onClick: () => {
+              const q = customRange ? `from=${fromDay}&to=${toDay}` : `days=${days}`
+              window.open(`/api/usage-board/export?${q}`, '_blank')
+            },
+          }, t('exportCsv')),
           h('button', { className: 'ub-btn', type: 'button', onClick: () => setTick((v) => v + 1), disabled: busy }, busy ? t('loading') : t('refresh')),
         ),
         h(
@@ -1561,7 +1569,9 @@ window.__ModuleLoader__.load({
                 label: t('usedModels'),
                 value: String(data ? data.usedModels : '—'),
                 sub: data
-                  ? `${t('totalModels')} ${data.totalModels} · ${data.totalModels - data.usedModels} ${t('idleSuffix')}`
+                  ? `${t('totalModels')} ${data.totalModels} · ${data.totalModels - data.usedModels} ${t('idleSuffix')}${
+                      data.total && data.total.missing > 0 ? ` · ${data.total.missing} ${t('missingSuffix')}` : ''
+                    }`
                   : `${t('totalModels')} —`,
               }),
               h(Card, {
@@ -1689,6 +1699,7 @@ window.__ModuleLoader__.load({
       const [fromDay, setFromDay] = React.useState('')
       const [toDay, setToDay] = React.useState('')
       const [rawData, setData] = React.useState(null)
+      const [reconcile, setReconcile] = React.useState(null)
       const [loadedKey, setLoadedKey] = React.useState('')
       const [error, setError] = React.useState('')
       const [busy, setBusy] = React.useState(false)
@@ -1748,6 +1759,18 @@ window.__ModuleLoader__.load({
         return () => {
           alive = false
         }
+      }, [provider, rangeQuery, rangeProblem, tick])
+
+      React.useEffect(() => {
+        let alive = true
+        if (rangeProblem !== '') {
+          setReconcile(null)
+          return () => { alive = false }
+        }
+        getJson(`/api/usage-board/reconcile?provider=${provider}&${rangeQuery}`, 120000)
+          .then((payload) => { if (alive) setReconcile(payload) })
+          .catch(() => { if (alive) setReconcile({ ok: false }) })
+        return () => { alive = false }
       }, [provider, rangeQuery, rangeProblem, tick])
 
       // 只有响应与当前筛选一致时才拿来渲染，避免切换平台时把上一次的数据按新口径解释
@@ -1975,6 +1998,33 @@ window.__ModuleLoader__.load({
                     : h('div', { style: S.empty }, t('deepseekUsageUnavailable')),
                 )
               : h(Section, { title: t('tableTitle'), hint: t('platformTableHint') }, h(PlatformTable, { data: data, kind: isAliyun ? 'aliyun' : 'laozhang', t: tKidsSafe(t, error), palette })),
+            h(
+              Section,
+              {
+                title: t('reconcileTitle'),
+                hint: reconcile && Array.isArray(reconcile.notes) && reconcile.notes.length > 0 ? reconcile.notes.join(' · ') : '',
+              },
+              reconcile === null
+                ? h('div', { style: S.empty }, t('loading'))
+                : reconcile.ok !== true
+                  ? h('div', { style: S.empty }, t('reconcileEmpty'))
+                  : h(
+                      'div',
+                      { style: { display: 'grid', gridTemplateColumns: '1.2fr 1fr 1fr 1fr', gap: '6px 16px', fontSize: 12 } },
+                      h('span', { style: { color: 'var(--dsw-alias-label-tertiary)' } }, ''),
+                      h('span', { style: { color: 'var(--dsw-alias-label-tertiary)' } }, t('reconcileLocal')),
+                      h('span', { style: { color: 'var(--dsw-alias-label-tertiary)' } }, t('reconcilePlatform')),
+                      h('span', { style: { color: 'var(--dsw-alias-label-tertiary)' } }, t('reconcileDiff')),
+                      h('span', null, t('calls')),
+                      h('span', { style: { fontVariantNumeric: 'tabular-nums' } }, fmtFull(reconcile.local.calls)),
+                      h('span', { style: { fontVariantNumeric: 'tabular-nums' } }, reconcile.platform.calls === null ? '—' : fmtFull(reconcile.platform.calls)),
+                      h('span', { style: { fontVariantNumeric: 'tabular-nums' } }, reconcile.platform.calls === null ? '—' : fmtFull(reconcile.local.calls - reconcile.platform.calls)),
+                      h('span', null, t('metricTokens')),
+                      h('span', { style: { fontVariantNumeric: 'tabular-nums' } }, fmtNumber(reconcile.local.tokens)),
+                      h('span', { style: { fontVariantNumeric: 'tabular-nums' } }, reconcile.platform.tokens === null ? '—' : fmtNumber(reconcile.platform.tokens)),
+                      h('span', { style: { fontVariantNumeric: 'tabular-nums' } }, reconcile.platform.tokens === null ? '—' : fmtNumber(reconcile.local.tokens - reconcile.platform.tokens)),
+                    ),
+            ),
           ),
         ),
       )
@@ -2043,6 +2093,13 @@ window.__ModuleLoader__.load({
       sinceCalls: '安装以来调用',
       sinceInstall: '安装以来',
       idleSuffix: '个未调用',
+      missingSuffix: '次未上报',
+      exportCsv: '导出 CSV',
+      reconcileTitle: '本机 vs 平台',
+      reconcileLocal: '本机采集',
+      reconcilePlatform: '平台数据',
+      reconcileEmpty: '暂无对账数据',
+      reconcileDiff: '差值',
       status: '状态',
       statusUsed: '在用',
       statusIdle: '未调用',
@@ -2192,6 +2249,13 @@ window.__ModuleLoader__.load({
       sinceCalls: 'Calls since install',
       sinceInstall: 'Since install',
       idleSuffix: 'never called',
+      missingSuffix: 'unreported',
+      exportCsv: 'Export CSV',
+      reconcileTitle: 'Local vs platform',
+      reconcileLocal: 'Local capture',
+      reconcilePlatform: 'Platform',
+      reconcileEmpty: 'No reconciliation data',
+      reconcileDiff: 'Difference',
       status: 'Status',
       statusUsed: 'Active',
       statusIdle: 'Never called',

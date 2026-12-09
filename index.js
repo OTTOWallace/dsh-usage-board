@@ -1011,6 +1011,101 @@ export function apply(ctx) {
     }
   }
 
+  /* ------------------------------------------------ 导出与对账 */
+
+  function csvCell(value) {
+    const text = value === undefined || value === null ? '' : String(value)
+    return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text
+  }
+
+  /** 按当前区间导出逐条记录（默认不含会话标识）。 */
+  async function exportCsv(range, options = {}) {
+    const provider = String(options.provider || '')
+    const includeSession = options.includeSession === true
+    const header = ['time', 'day', 'provider', 'model', 'purpose', 'input', 'output', 'cache_read', 'cache_write', 'reasoning', 'tokens', 'ok', 'error', 'ms']
+    if (includeSession) header.push('session')
+    const rows = [header.join(',')]
+    let text = ''
+    try {
+      text = await readFile(RECORDS_FILE, 'utf8')
+    } catch (err) {
+      if (!err || err.code !== 'ENOENT') throw err
+    }
+    for (const line of text.split('\n')) {
+      if (line.trim() === '') continue
+      let raw
+      try {
+        raw = JSON.parse(line)
+      } catch {
+        continue
+      }
+      const rec = normalizeRecord(raw)
+      // days 模式没有显式 from/to，按「今天往前 N 天」算
+      const fromDay = range.from || (range.days > 0 ? dayKey(Date.now() - (range.days - 1) * 86400000) : '')
+      const toDay = range.to || ''
+      if (fromDay && rec.day < fromDay) continue
+      if (toDay && rec.day > toDay) continue
+      if (provider !== '' && !String(rec.provider || '').startsWith(provider)) continue
+      const cells = [
+        new Date(rec.ts).toISOString(),
+        rec.day,
+        rec.provider,
+        rec.model,
+        rec.purpose,
+        rec.in,
+        rec.out,
+        rec.cr,
+        rec.cw,
+        rec.rt,
+        rec.tt,
+        rec.ok,
+        rec.err,
+        rec.ms,
+      ]
+      if (includeSession) cells.push(rec.session)
+      rows.push(cells.map(csvCell).join(','))
+    }
+    return rows.join('\n')
+  }
+
+  /** 同一区间的本机采集 vs 平台账单，附口径说明。 */
+  async function buildReconcileView(provider, range) {
+    const prefix = provider === 'aliyun' ? 'qwen' : provider === 'deepseek' ? 'deepseek' : 'laozhang'
+    const local = buildSummary(range, localAgg)
+    const localModels = local.models.filter((m) => String(m.provider || '').startsWith(prefix))
+    const localTotals = localModels.reduce(
+      (acc, m) => ({ calls: acc.calls + m.calls, tokens: acc.tokens + m.tokens }),
+      { calls: 0, tokens: 0 },
+    )
+    const platform = await buildBillingView(provider, range)
+    const platformHead = platform.ok === true ? platform : null
+    const notes = []
+    if (platformHead === null) notes.push('平台数据不可用，无法对账')
+    else {
+      if (platformHead.basis === 'billing') notes.push('平台侧是计费口径，免费额度内的调用不计入')
+      if (platformHead.basis === 'accountLogs') notes.push('平台侧含其他客户端的调用')
+      if (provider === 'deepseek') notes.push('DeepSeek 需平台登录态才有按天用量')
+    }
+    return {
+      ok: true,
+      provider,
+      range: local.range,
+      local: { calls: localTotals.calls, tokens: localTotals.tokens, models: localModels.length },
+      platform: platformHead === null
+        ? { ok: false, error: platform.error || 'unavailable', code: platform.code }
+        : {
+            ok: true,
+            calls: platformHead.capabilities && platformHead.capabilities.calls === false ? null : (platformHead.total || {}).calls ?? null,
+            tokens: (platformHead.total || {}).tokens ?? null,
+            amount: platformHead.total && platformHead.total.amount !== undefined ? platformHead.total.amount : null,
+            basis: platformHead.basis,
+            coverage: platformHead.coverage || null,
+          },
+      notes,
+      fetchedAt: Date.now(),
+    }
+  }
+
   /* ------------------------------------------------ HTTP */
 
   function json(res, code, body) {
@@ -1048,6 +1143,24 @@ export function apply(ctx) {
             if (route === '/models' && req.method === 'GET') {
               const catalog = await listRegisteredModels()
               return json(res, 200, { ok: true, since: firstSeenAt, providers: catalog.providers })
+            }
+            if (route === '/export' && req.method === 'GET') {
+              const range = parseRange(url.searchParams)
+              const csv = await exportCsv(range, {
+                provider: url.searchParams.get('provider') || '',
+                includeSession: url.searchParams.get('includeSession') === '1',
+              })
+              res.writeHead(200, {
+                'content-type': 'text/csv; charset=utf-8',
+                'content-disposition': 'attachment; filename="dsh-usage-board.csv"',
+                'cache-control': 'no-store',
+              })
+              return res.end(csv)
+            }
+            if (route === '/reconcile' && req.method === 'GET') {
+              const range = parseRange(url.searchParams)
+              const provider = String(url.searchParams.get('provider') || 'laozhang')
+              return json(res, 200, await buildReconcileView(provider, range))
             }
             if (route === '/state' && req.method === 'GET') {
               return json(res, 200, { ok: true, collect: collectState() })

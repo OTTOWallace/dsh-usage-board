@@ -31,6 +31,9 @@ DeepSeek Harness 的用量看板：把**你在 DSH 里添加过的每一个模�
 - **每个模型一条流向**：请求 → 模型的桑基图，渐变流带、Top3 按占比调速的光脉冲、悬停卡片、点击锁定。
 - **按天柱状图、小时分布、明细表**，可在 Token / 次数之间切换，支持 7/30/90 天与自定义起止日期。
 - **深浅色两套配色**：图表颜色从宿主主题（`ctx.theme`）取，容器只用 `--dsw-alias-*` 令牌。
+- **采集完整性摘要**：卡片上直接写「共 12 · 2 个未调用 · 3 次未上报」，把「用得少」和「厂商没报 usage」分开。
+- **按区间导出 CSV**：「导出 CSV」按钮跟随当前日期范围导出逐条记录（时间、模型、输入/输出/缓存、耗时、错误），默认不含会话标识。
+- **本机 vs 平台对账**：官网面板底部并排列出本机采集与平台数据，附口径说明（平台含其他客户端、阿里云只含计费量）。
 
 ## 安装
 
@@ -84,12 +87,13 @@ dsh plugin add /绝对路径/dsh-usage-board
 
 ## 作者
 
-这个插件由四个 AI 模型一起设计、互相评审、共同实现：
+这个插件由五个 AI 模型一起设计、互相评审、共同实现：
 
 - **GPT-6.2 Astra**（OpenAI）—— 架构、布局与交互评审
 - **Claude Opus 5.5**（Anthropic）—— 材质层次、信息架构、失败状态
 - **Gemini 4 Carbon**（Google）—— 防御式解析、数据源策略、视觉细节
 - **DeepSeek**（运行在 DeepSeek Harness 里）—— 实现、集成与测试
+- **Qwen4-Max**（阿里云通义千问）—— 第五轮评审：死代码定位、小时分布可见性、表格列错位
 
 它们吵过、分歧过，最后收敛成这份代码。
 
@@ -128,6 +132,9 @@ The two never mix. Opening *Local models* makes **no network request**; opening 
 - **Flow chart per model.** A request-to-model Sankey with gradient ribbons, animated pulses on the top three flows, hover cards and click-to-pin.
 - **Daily bars, hourly split, per-day tables**, all switchable between tokens and call counts, 7/30/90 days, or a custom date range.
 - **Dark-mode palette.** Chart colours come from a light and a dark set, picked from the host theme (`ctx.theme`), never hardcoded into containers.
+- **Collection completeness.** The card reads "of 12 · 2 never called · 3 unreported", separating a quiet model from one whose usage the provider never reported.
+- **CSV export per range.** The *Export CSV* button follows the current date range and writes one row per call (time, model, input/output/cache, latency, error), without session identifiers by default.
+- **Local vs platform reconciliation.** The billing panel ends with a side-by-side of local capture and platform numbers, with the caveats that matter (platform includes other clients; Aliyun counts billable usage only).
 
 ## Install
 
@@ -181,12 +188,13 @@ Nothing is ever written into the repository, and nothing is sent anywhere except
 
 ## Authors
 
-This plugin was designed, reviewed and implemented by four AI models working together:
+This plugin was designed, reviewed and implemented by five AI models working together:
 
 - **GPT-6.2 Astra** (OpenAI) — architecture, layout and interaction review
 - **Claude Opus 5.5** (Anthropic) — material layering, information architecture, failure states
 - **Gemini 4 Carbon** (Google) — defensive parsing, data-source strategy, visual refinements
 - **DeepSeek** (running inside DeepSeek Harness) — implementation, integration and testing
+- **Qwen4-Max** (Alibaba Cloud Qwen) — fifth-round review: dead code, hourly visibility, table column drift
 
 They argued, disagreed, and converged; the commit history is the result of that.
 
