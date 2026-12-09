@@ -462,7 +462,8 @@ window.__ModuleLoader__.load({
       let sy = srcY
       const flows = nodes.map((node) => {
         const y0 = sy
-        sy += node.h
+        // 左端用真实比例厚度累加，右端才保证最小 4px 可见
+        sy += thickness[node.index]
         const a = y0 + node.h / 2
         const b = node.cy
         return {
@@ -732,7 +733,7 @@ window.__ModuleLoader__.load({
             let units = 0
             for (const ch of chars) {
               units += ch.codePointAt(0) > 255 ? 2 : 1
-              if (units > 26) {
+              if (units > 21) {
                 name += '…'
                 break
               }
@@ -805,7 +806,7 @@ window.__ModuleLoader__.load({
               }),
               h(
                 'svg',
-                { x: lx, y: node.cy - 13, width: 250, height: 26, overflow: 'hidden' },
+                { x: lx, y: node.cy - 13, width: 168, height: 26, overflow: 'hidden' },
                 h(
                   'text',
                   {
@@ -1805,11 +1806,9 @@ window.__ModuleLoader__.load({
       const sankeyValue = activeDim === 'amount' ? 'amount' : 'tokens'
       const sankeyMetric = activeDim === 'calls' ? 'calls' : 'tokens'
       // Sankey 内部会丢掉 value<=0 的行，外层必须按同一口径判断有没有可画的流
-      const sankeyHasValue = sankeyRows.some((row) => {
-        if (activeDim === 'amount') return row.amount > 0
-        if (activeDim === 'calls') return row.calls > 0
-        return row.tokens > 0
-      })
+      // 只要任意一个可选维度有数据，就保留流向卡片（含维度切换器），
+      // 让用户能从「当前维度全 0」切到有数据的维度
+      const sankeyHasValue = sankeyRows.some((row) => row.amount > 0 || row.tokens > 0 || row.calls > 0)
 
       const daysList = isAliyun
         ? ((data && data.days) || []).map((d) => ({ day: d.day, calls: 0, input: d.input, output: d.output, tokens: d.usage, amount: d.amount, cacheRead: 0, cacheWrite: 0 }))
