@@ -29,6 +29,8 @@ window.__ModuleLoader__.load({
     const INPUT_COLOR = '#5b8def'
     const OUTPUT_COLOR = '#3fb6a3'
     const CACHE_WRITE_COLOR = '#e8934a'
+    // 未归类金额：账单里没有落到具体模型的金额，用中性灰蓝跟模型色区分开
+    const UNCLASSIFIED_COLOR = '#8b9dbb'
 
     /* ---------------------------------------------------------------- utils */
 
@@ -393,18 +395,23 @@ window.__ModuleLoader__.load({
       const rows = models
         .map((m) => ({
           provider: m.provider,
-          key: `${m.provider || ''}\u0000${m.model || m.name || ''}`,
+          // 未归类行用固定 key：不随语言变化的模型名漂移，也不跟真模型撞车
+          key: m.unclassified === true ? '__unclassified__' : `${m.provider || ''}\u0000${m.model || m.name || ''}`,
           model: m.name || m.model,
           value: valueOf(m),
           calls: m.calls,
           tokens: m.tokens,
           amount: m.amount,
+          unclassified: m.unclassified === true,
         }))
         .filter((m) => m.value > 0)
         .sort((a, b) => b.value - a.value)
 
-      const top = rows.slice(0, 10)
-      const rest = rows.slice(10)
+      // 未归类金额单独一行：不进 Top10 合并、不按金额抢位置，永远排在最后
+      const flagged = rows.filter((m) => m.unclassified)
+      const plain = rows.filter((m) => !m.unclassified)
+      const top = plain.slice(0, 10)
+      const rest = plain.slice(10)
       if (rest.length > 0) {
         top.push({
           provider: '',
@@ -417,6 +424,7 @@ window.__ModuleLoader__.load({
           merged: true,
         })
       }
+      for (const m of flagged) top.push(m)
 
       const total = top.reduce((sum, m) => sum + m.value, 0) || 1
       const n = top.length
@@ -453,7 +461,7 @@ window.__ModuleLoader__.load({
           h: Math.max(4, thickness[index]),
           y: cy - Math.max(4, thickness[index]) / 2,
           ratio: m.value / total,
-          color: m.merged ? '#93a7c4' : palette[index % palette.length],
+          color: m.unclassified ? UNCLASSIFIED_COLOR : m.merged ? '#93a7c4' : palette[index % palette.length],
         }
         rowY += slots[index] + gap
         return node
@@ -462,20 +470,27 @@ window.__ModuleLoader__.load({
       let sy = srcY
       const flows = nodes.map((node) => {
         const y0 = sy
-        // 左端用真实比例厚度累加，右端才保证最小 4px 可见
+        // 左端严格按真实比例铺满 B（相邻流带首尾相接，不重叠），右端才保证最小 4px 可见
+        const srcH = Math.max(1, thickness[node.index])
         sy += thickness[node.index]
-        const a = y0 + node.h / 2
+        const a = y0 + srcH / 2
         const b = node.cy
         return {
           node,
           y0,
-          d: flowPath(x0, y0, node.h, x1, node.y, node.h),
+          d: flowPath(x0, y0, srcH, x1, node.y, node.h),
           line: `M ${x0} ${a} C ${mid} ${a}, ${mid} ${b}, ${x1} ${b}`,
         }
       })
 
       const active = pin === null ? null : nodes.find((v) => v.key === pin) || null
-      const share = (r) => (r >= 1 ? '100%' : r < 0.001 ? '<0.1%' : `${(100 * r).toFixed(1)}%`)
+      const share = (r) => {
+        if (r >= 1) return '100%'
+        if (r < 0.001) return '<0.1%'
+        // 0.9995..1 四舍五入会显示 100.0%，跟同图里 <0.1% 的未归类行自相矛盾，封顶到 99.9%
+        if (r >= 0.9995) return '99.9%'
+        return `${(100 * r).toFixed(1)}%`
+      }
 
       if (rows.length === 0) {
         return h('div', { style: S.empty }, t('empty'))
@@ -896,6 +911,13 @@ window.__ModuleLoader__.load({
                 h('span', { style: { color: 'var(--dsw-alias-label-tertiary)' } }, t('share')),
                 h('span', { style: { textAlign: 'right', fontVariantNumeric: 'tabular-nums' } }, share(tip.node.ratio)),
               ),
+              tip.node.unclassified
+                ? h(
+                    'div',
+                    { style: { marginTop: 6, color: 'var(--dsw-alias-label-tertiary)', fontSize: 11, lineHeight: 1.45 } },
+                    t('unclassifiedHint'),
+                  )
+                : null,
             )
           : null,
       )
@@ -964,7 +986,7 @@ window.__ModuleLoader__.load({
             viewBox: `0 0 ${W} ${H}`,
             width: '100%',
             role: 'img',
-            'aria-label': t('trendTitle'),
+            'aria-label': t(valueKey === 'amount' ? 'trendTitleAmount' : metric === 'calls' ? 'trendTitleCalls' : 'trendTitle'),
             style: { display: 'block', height: 'auto' },
           },
           ticks.map((tick, index) =>
@@ -1149,15 +1171,19 @@ window.__ModuleLoader__.load({
 
     /* -------------------------------------------------------------- Table */
 
-    function PlatformTable({ data, kind, t, palette = PALETTE_LIGHT }) {
+    function PlatformTable({ data, kind, t, palette = PALETTE_LIGHT, metric = 'tokens' }) {
       if (data === null) return h('div', { style: S.empty }, t('platformLoading'))
       if (data.ok !== true) {
         return h('div', { style: S.empty }, `${t('platformError')}: ${data.error || '-'}`)
       }
-      const rows = Array.isArray(data.models) ? data.models : []
-      if (rows.length === 0) return h('div', { style: S.empty }, t('platformEmpty'))
-      const valueOfRow = (m) => Number(m.tokens ?? m.usage) || 0
+      const raw = Array.isArray(data.models) ? data.models : []
+      if (raw.length === 0) return h('div', { style: S.empty }, t('platformEmpty'))
+      // 老张平台可以按次数看：排序与占比都跟着快捷口径走，跟趋势图保持一致
+      const byCalls = kind === 'laozhang' && metric === 'calls'
+      const rows = byCalls ? [...raw].sort((a, b) => (Number(b.calls) || 0) - (Number(a.calls) || 0)) : raw
+      const valueOfRow = (m) => (byCalls ? Number(m.calls) || 0 : Number(m.tokens ?? m.usage) || 0)
       const total = rows.reduce((sum, m) => sum + valueOfRow(m), 0) || 1
+      const thOn = Object.assign({}, S.th, { color: 'var(--dsw-alias-label-primary)', fontWeight: 600 })
       return h(
         'div',
         { style: { overflowX: 'auto' } },
@@ -1171,10 +1197,10 @@ window.__ModuleLoader__.load({
               'tr',
               null,
               h('th', { style: Object.assign({}, S.th, S.thFirst) }, t('model')),
-              h('th', { style: S.th }, t('calls')),
+              h('th', { style: byCalls ? thOn : S.th }, t('calls')),
               h('th', { style: S.th }, t('input')),
               h('th', { style: S.th }, t('output')),
-              h('th', { style: S.th }, t('tokens')),
+              h('th', { style: byCalls ? S.th : thOn }, t('tokens')),
               h('th', { style: S.th }, t('share')),
               h('th', { style: S.th }, kind === 'laozhang' ? t('cost') : t('amount')),
               kind === 'laozhang' ? null : h('th', { style: S.th }, t('metered')),
@@ -1185,7 +1211,9 @@ window.__ModuleLoader__.load({
             null,
             rows.map((m, index) => {
               const color = palette[index % palette.length]
-              const tokens = valueOfRow(m)
+              // tokens 列永远显示 token 数；占比按当前快捷口径算
+              const tokens = Number(m.tokens ?? m.usage) || 0
+              const shareValue = valueOfRow(m)
               return h(
                 'tr',
                 { key: m.model },
@@ -1199,18 +1227,18 @@ window.__ModuleLoader__.load({
                     h('span', { style: S.modelName, title: m.model }, m.model),
                   ),
                 ),
-                h('td', { style: S.td }, fmtFull(m.calls)),
+                h('td', { style: byCalls ? Object.assign({}, S.td, { fontWeight: 600 }) : S.td }, fmtFull(m.calls)),
                 h('td', { style: S.td }, fmtFull(m.input)),
                 h('td', { style: S.td }, fmtFull(m.output)),
-                h('td', { style: Object.assign({}, S.td, { fontWeight: 600 }) }, fmtFull(tokens)),
+                h('td', { style: byCalls ? S.td : Object.assign({}, S.td, { fontWeight: 600 }) }, fmtFull(tokens)),
                 h(
                   'td',
                   { style: S.td },
                   h(
                     'div',
                     { style: { display: 'flex', alignItems: 'center', gap: 6, justifyContent: 'flex-end' } },
-                    h('div', { style: S.barTrack }, h('div', { style: { width: `${Math.max(2, (tokens / total) * 100)}%`, height: '100%', background: color } })),
-                    h('span', { style: { width: 40, textAlign: 'right', color: 'var(--dsw-alias-label-tertiary)' } }, `${((tokens / total) * 100).toFixed(1)}%`),
+                    h('div', { style: S.barTrack }, h('div', { style: { width: `${Math.max(2, (shareValue / total) * 100)}%`, height: '100%', background: color } })),
+                    h('span', { style: { width: 40, textAlign: 'right', color: 'var(--dsw-alias-label-tertiary)' } }, `${((shareValue / total) * 100).toFixed(1)}%`),
                   ),
                 ),
                 h(
@@ -1701,6 +1729,8 @@ window.__ModuleLoader__.load({
       const [fromDay, setFromDay] = React.useState('')
       const [toDay, setToDay] = React.useState('')
       const [flowDim, setFlowDim] = React.useState('amount')
+      // 趋势图与明细表共用的快捷口径：Token / 次数。老张平台两者都有，阿里云与 DeepSeek 没有次数。
+      const [metric, setMetric] = React.useState('tokens')
       const [rawData, setData] = React.useState(null)
       const [reconcile, setReconcile] = React.useState(null)
       const [loadedKey, setLoadedKey] = React.useState('')
@@ -1746,15 +1776,19 @@ window.__ModuleLoader__.load({
           return () => { alive = false }
         }
         setError('')
+        setLoadedKey(queryKey)
         getJson(`/api/usage-board/billing?provider=${provider}&${rangeQuery}`, 60000)
           .then((payload) => {
             if (!alive) return
             setData(payload)
-            setLoadedKey(queryKey)
             if (payload && payload.ok !== true) setError(payload.error || t('platformError'))
           })
           .catch((err) => {
-            if (alive) setError(err?.message === 'timeout' ? t('errTimeout') : err?.message || String(err))
+            if (!alive) return
+            const message = err?.message === 'timeout' ? t('errTimeout') : err?.message || String(err)
+            setError(message)
+            // 失败也要落一个终态：否则明细表会一直停在「正在同步平台日志…」，看起来像没加载完
+            setData({ ok: false, error: message })
           })
           .finally(() => {
             if (alive) setBusy(false)
@@ -1770,14 +1804,17 @@ window.__ModuleLoader__.load({
           setReconcile(null)
           return () => { alive = false }
         }
+        // 对账跟账单一样按 queryKey 归属：切平台/区间后不许把上一次的差额挂在新的筛选上
+        setReconcile(null)
         getJson(`/api/usage-board/reconcile?provider=${provider}&${rangeQuery}`, 120000)
-          .then((payload) => { if (alive) setReconcile(payload) })
-          .catch(() => { if (alive) setReconcile({ ok: false }) })
+          .then((payload) => { if (alive) setReconcile({ key: queryKey, payload }) })
+          .catch(() => { if (alive) setReconcile({ key: queryKey, payload: { ok: false } }) })
         return () => { alive = false }
       }, [provider, rangeQuery, rangeProblem, tick])
 
       // 只有响应与当前筛选一致时才拿来渲染，避免切换平台时把上一次的数据按新口径解释
       const data = loadedKey === queryKey ? rawData : null
+      const reconcileData = reconcile !== null && reconcile.key === queryKey ? reconcile.payload : null
       const caps = (data && data.capabilities) || { calls: false, hours: false, amount: true }
       const isDeepseek = provider === 'deepseek'
       const deepseekAuth = (data && data.auth) || 'none'
@@ -1785,6 +1822,8 @@ window.__ModuleLoader__.load({
       const models = (data && data.models) || []
       const total = (data && data.total) || {}
       const isAliyun = provider === 'aliyun'
+      // 未归类金额：账单总额里没能落到具体模型的部分，进流向图当一个真实出口
+      const otherAmount = isAliyun ? Number((data && data.otherAmount) || 0) : 0
       const sankeyRows = isDeepseek
         ? []
         : (models || []).map((m) => ({
@@ -1796,6 +1835,18 @@ window.__ModuleLoader__.load({
             tokens: isAliyun ? (Number(m.input) || 0) + (Number(m.output) || 0) : Number(m.tokens) || 0,
             amount: isAliyun ? Number(m.amount) || 0 : (Number(m.quota) || 0) / 500000,
           }))
+      if (otherAmount > 0) {
+        sankeyRows.push({
+          provider: 'aliyun',
+          model: t('unclassifiedRows'),
+          name: t('unclassifiedRows'),
+          // 只有金额能归到「未归类」这一行，token / 次数无从拆
+          calls: 0,
+          tokens: 0,
+          amount: otherAmount,
+          unclassified: true,
+        })
+      }
       // 三种维度：Token 用量 / 调用次数 / 使用量（金额）。阿里云不提供调用次数。
       const flowDims = isDeepseek
         ? []
@@ -1809,6 +1860,13 @@ window.__ModuleLoader__.load({
       // 只要任意一个可选维度有数据，就保留流向卡片（含维度切换器），
       // 让用户能从「当前维度全 0」切到有数据的维度
       const sankeyHasValue = sankeyRows.some((row) => row.amount > 0 || row.tokens > 0 || row.calls > 0)
+      // 但当前维度自己有没有数据要单独判断：切过去是空图时必须给口径说明，而不是通用空态
+      const activeDimHasValue = sankeyRows.some((row) =>
+        activeDim === 'amount' ? row.amount > 0 : activeDim === 'calls' ? row.calls > 0 : row.tokens > 0,
+      )
+      const isLaozhang = provider === 'laozhang'
+      // 快捷口径只在老张平台生效：阿里云与 DeepSeek 没有调用次数，硬切只会得到一张空图
+      const metricCalls = isLaozhang && metric === 'calls'
 
       const daysList = isAliyun
         ? ((data && data.days) || []).map((d) => ({ day: d.day, calls: 0, input: d.input, output: d.output, tokens: d.usage, amount: d.amount, cacheRead: 0, cacheWrite: 0 }))
@@ -1848,8 +1906,24 @@ window.__ModuleLoader__.load({
                   setProvider(v)
                   if (v === 'aliyun' && days > 62) setDays(30)
                   if (v === 'aliyun' && flowDim === 'calls') setFlowDim('amount')
+                  if (v !== 'laozhang' && metric === 'calls') setMetric('tokens')
                 },
               }),
+              // 老张平台：Token / 次数 快捷切换。跟流向卡同一个口径源：
+              // 这里点了流向图也跟着换，流向卡选了「使用量」这个开关就不再高亮，避免两处各说各话
+              isLaozhang
+                ? h(Segmented, {
+                    value: activeDim === 'amount' ? '' : activeDim,
+                    options: [
+                      { value: 'tokens', label: t('metricTokens') },
+                      { value: 'calls', label: t('metricCalls') },
+                    ],
+                    onChange: (v) => {
+                      setMetric(v)
+                      setFlowDim(v)
+                    },
+                  })
+                : null,
               h(Segmented, {
                 value: customRange ? 'custom' : days,
                 options: provider === 'aliyun'
@@ -1895,7 +1969,8 @@ window.__ModuleLoader__.load({
               ),
             ),
             error ? h('div', { className: 'ub-note', 'data-tone': 'error' }, `${t('platformError')}: ${error}`) : null,
-            isDeepseek
+            // 凭据结论只能在本次查询真的回来之后才说，加载中就断言「无凭据」是误报
+            isDeepseek && data !== null
               ? h(
                   'div',
                   { className: 'ub-note' },
@@ -1963,7 +2038,10 @@ window.__ModuleLoader__.load({
                   Section,
                   {
                     title: t('flowTitle'),
-                    hint: `${t('platformSourceHint')}${isAliyun && data && Number(data.otherAmount) > 0 ? ` · ${t('unclassifiedAmount')}` : ''}`,
+                    // 未归类金额在「使用量」口径里是一行真实出口，只有切到别的口径才需要在图注里提醒
+                    hint: `${t('platformSourceHint')}${
+                      isAliyun && otherAmount > 0 && activeDim !== 'amount' ? ` · ${t('unclassifiedElsewhere')}` : ''
+                    }`,
                     right: flowDims.length > 1
                       ? h(Segmented, {
                           value: activeDim,
@@ -1971,19 +2049,29 @@ window.__ModuleLoader__.load({
                             value: dim,
                             label: dim === 'tokens' ? t('metricTokens') : dim === 'calls' ? t('calls') : t('usageAmount'),
                           })),
-                          onChange: (v) => setFlowDim(v),
+                          onChange: (v) => {
+                            setFlowDim(v)
+                            if (v !== 'amount') setMetric(v)
+                          },
                         })
                       : null,
                   },
-                  h(Sankey, {
-                    key: `${provider}:${activeDim}`,
-                    models: sankeyRows,
-                    metric: sankeyMetric,
-                    valueKey: sankeyValue,
-                    currency: isAliyun ? '¥' : '$',
-                    t: tKidsSafe(t, error),
-                    palette,
-                  }),
+                  activeDimHasValue
+                    ? h(Sankey, {
+                        key: `${provider}:${activeDim}`,
+                        models: sankeyRows,
+                        metric: sankeyMetric,
+                        valueKey: sankeyValue,
+                        currency: isAliyun ? '¥' : '$',
+                        t: tKidsSafe(t, error),
+                        palette,
+                      })
+                    : // 空图必须说清是「这个平台拿不到这个口径」，而不是「你去发一条消息」
+                      h(
+                        'div',
+                        { style: S.empty },
+                        isAliyun && activeDim === 'tokens' ? t('aliyunNoTokenDim') : t('dimNoData'),
+                      ),
                 )
               : null,
             isDeepseek && !deepseekUsage
@@ -1995,19 +2083,29 @@ window.__ModuleLoader__.load({
               : h(
                   Section,
                   {
-                    title: isDeepseek || isAliyun ? t('trendTitleAmount') : t('trendTitle'),
-                    hint: isDeepseek ? t('deepseekHint') : isAliyun ? `${t('aliyunBillingOnly')} · ${t('aliyunFreeTierHint')}` : t('platformLogsHint'),
+                    title: isDeepseek || isAliyun
+                      ? t('trendTitleAmount')
+                      : metricCalls
+                        ? t('trendTitleCalls')
+                        : t('trendTitle'),
+                    hint: isDeepseek
+                      ? t('deepseekHint')
+                      : isAliyun
+                        ? `${t('aliyunBillingOnly')} · ${t('aliyunFreeTierHint')}`
+                        : metricCalls
+                          ? t('trendHintCalls')
+                          : t('platformLogsHint'),
                     right: h(Legend, {
                       items: [
                         isDeepseek || isAliyun
                           ? { label: t('aliyunAmountLegend'), color: '#e8934a' }
-                          : { label: t('metricTokens'), color: '#3b82f6' },
+                          : { label: metricCalls ? t('calls') : t('metricTokens'), color: metricCalls ? '#6366f1' : '#3b82f6' },
                       ],
                     }),
                   },
                   h(DayBars, {
                     days: isDeepseek ? (data && data.days) || [] : daysList,
-                    metric: 'tokens',
+                    metric: metricCalls ? 'calls' : 'tokens',
                     t: tKidsSafe(t, error),
                     valueKey: isDeepseek ? (caps.amount ? 'amount' : undefined) : isAliyun ? 'amount' : undefined,
                   }),
@@ -2020,16 +2118,26 @@ window.__ModuleLoader__.load({
                     ? h(DayTable, { days: (data && data.days) || [], showAmount: caps.amount, t: tKidsSafe(t, error) })
                     : h('div', { style: S.empty }, t('deepseekUsageUnavailable')),
                 )
-              : h(Section, { title: t('tableTitle'), hint: t('platformTableHint') }, h(PlatformTable, { data: data, kind: isAliyun ? 'aliyun' : 'laozhang', t: tKidsSafe(t, error), palette })),
+              : h(
+                  Section,
+                  { title: t('tableTitle'), hint: metricCalls ? t('tableHintCalls') : t('platformTableHint') },
+                  h(PlatformTable, {
+                    data: data,
+                    kind: isAliyun ? 'aliyun' : 'laozhang',
+                    metric: metricCalls ? 'calls' : 'tokens',
+                    t: tKidsSafe(t, error),
+                    palette,
+                  }),
+                ),
             h(
               Section,
               {
                 title: t('reconcileTitle'),
-                hint: reconcile && Array.isArray(reconcile.notes) && reconcile.notes.length > 0 ? reconcile.notes.join(' · ') : '',
+                hint: reconcileData && Array.isArray(reconcileData.notes) && reconcileData.notes.length > 0 ? reconcileData.notes.join(' · ') : '',
               },
-              reconcile === null
+              reconcileData === null
                 ? h('div', { style: S.empty }, t('loading'))
-                : reconcile.ok !== true
+                : reconcileData.ok !== true
                   ? h('div', { style: S.empty }, t('reconcileEmpty'))
                   : h(
                       'div',
@@ -2039,13 +2147,13 @@ window.__ModuleLoader__.load({
                       h('span', { style: { color: 'var(--dsw-alias-label-tertiary)' } }, t('reconcilePlatform')),
                       h('span', { style: { color: 'var(--dsw-alias-label-tertiary)' } }, t('reconcileDiff')),
                       h('span', null, t('calls')),
-                      h('span', { style: { fontVariantNumeric: 'tabular-nums' } }, fmtFull(reconcile.local.calls)),
-                      h('span', { style: { fontVariantNumeric: 'tabular-nums' } }, reconcile.platform.calls === null ? '—' : fmtFull(reconcile.platform.calls)),
-                      h('span', { style: { fontVariantNumeric: 'tabular-nums' } }, reconcile.platform.calls === null ? '—' : fmtFull(reconcile.local.calls - reconcile.platform.calls)),
+                      h('span', { style: { fontVariantNumeric: 'tabular-nums' } }, fmtFull(reconcileData.local.calls)),
+                      h('span', { style: { fontVariantNumeric: 'tabular-nums' } }, reconcileData.platform.calls === null ? '—' : fmtFull(reconcileData.platform.calls)),
+                      h('span', { style: { fontVariantNumeric: 'tabular-nums' } }, reconcileData.platform.calls === null ? '—' : fmtFull(reconcileData.local.calls - reconcileData.platform.calls)),
                       h('span', null, t('metricTokens')),
-                      h('span', { style: { fontVariantNumeric: 'tabular-nums' } }, fmtNumber(reconcile.local.tokens)),
-                      h('span', { style: { fontVariantNumeric: 'tabular-nums' } }, reconcile.platform.tokens === null ? '—' : fmtNumber(reconcile.platform.tokens)),
-                      h('span', { style: { fontVariantNumeric: 'tabular-nums' } }, reconcile.platform.tokens === null ? '—' : fmtNumber(reconcile.local.tokens - reconcile.platform.tokens)),
+                      h('span', { style: { fontVariantNumeric: 'tabular-nums' } }, fmtNumber(reconcileData.local.tokens)),
+                      h('span', { style: { fontVariantNumeric: 'tabular-nums' } }, reconcileData.platform.tokens === null ? '—' : fmtNumber(reconcileData.platform.tokens)),
+                      h('span', { style: { fontVariantNumeric: 'tabular-nums' } }, reconcileData.platform.tokens === null ? '—' : fmtNumber(reconcileData.local.tokens - reconcileData.platform.tokens)),
                     ),
             ),
           ),
@@ -2172,6 +2280,11 @@ window.__ModuleLoader__.load({
       totalSpend: '总花费',
       usageAmount: '使用量',
       unclassifiedAmount: '含未归类金额',
+      unclassifiedElsewhere: '未归类金额见「使用量」口径',
+      unclassifiedRows: '未归类金额',
+      unclassifiedHint: '账单里没有落到具体模型的部分（打包计费、非模型项等）',
+      dimNoData: '该口径在本区间没有可画的数据，换一个口径或区间试试',
+      aliyunNoTokenDim: '阿里云账单按计量单位计费，本区间没有可用的 Token 明细 —— 切到「使用量」看金额流向',
       otherModels: '其他 {count} 个模型',
       trendTitle: 'Token 用量情况',
       trendHint: '按天统计 Token 消耗量',
@@ -2329,6 +2442,11 @@ window.__ModuleLoader__.load({
       totalSpend: 'Total spend',
       usageAmount: 'Usage',
       unclassifiedAmount: 'includes unclassified amount',
+      unclassifiedElsewhere: 'unclassified amount shown under Usage',
+      unclassifiedRows: 'Unclassified amount',
+      unclassifiedHint: 'Billed items not attributed to a specific model (bundled or non-model charges)',
+      dimNoData: 'Nothing to draw for this measure in the selected range; try another measure or range',
+      aliyunNoTokenDim: 'Aliyun bills by metering unit; this range has no token detail — switch to Usage to see the money flow',
       otherModels: '{count} more models',
       trendTitle: 'Token usage',
       trendHint: 'Daily token consumption',

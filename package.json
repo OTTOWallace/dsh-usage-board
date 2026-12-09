@@ -1,6 +1,6 @@
 {
   "name": "dsh-usage-board",
-  "version": "0.1.0",
+  "version": "0.3.2",
   "private": false,
   "description": "DeepSeek Harness 用量看板：本地模型清单与安装以来用量，和官网 API 账单分开统计。",
   "license": "MIT",
