@@ -1470,6 +1470,7 @@ window.__ModuleLoader__.load({
       const [days, setDays] = React.useState(0)
       const [fromDay, setFromDay] = React.useState('')
       const [toDay, setToDay] = React.useState('')
+      const [flowDim, setFlowDim] = React.useState('tokens')
       const [metric, setMetric] = React.useState('tokens')
       const [tab, setTab] = React.useState('models')
       const [showIdle, setShowIdle] = React.useState(false)
@@ -1698,6 +1699,7 @@ window.__ModuleLoader__.load({
       const [days, setDays] = React.useState(30)
       const [fromDay, setFromDay] = React.useState('')
       const [toDay, setToDay] = React.useState('')
+      const [flowDim, setFlowDim] = React.useState('amount')
       const [rawData, setData] = React.useState(null)
       const [reconcile, setReconcile] = React.useState(null)
       const [loadedKey, setLoadedKey] = React.useState('')
@@ -1793,9 +1795,21 @@ window.__ModuleLoader__.load({
             tokens: isAliyun ? (Number(m.input) || 0) + (Number(m.output) || 0) : Number(m.tokens) || 0,
             amount: isAliyun ? Number(m.amount) || 0 : (Number(m.quota) || 0) / 500000,
           }))
-      const sankeyValue = isAliyun ? 'amount' : 'tokens'
+      // 三种维度：Token 用量 / 调用次数 / 使用量（金额）。阿里云不提供调用次数。
+      const flowDims = isDeepseek
+        ? []
+        : isAliyun
+          ? ['amount', 'tokens']
+          : ['tokens', 'calls', 'amount']
+      const activeDim = flowDims.includes(flowDim) ? flowDim : flowDims[0] || 'tokens'
+      const sankeyValue = activeDim === 'amount' ? 'amount' : 'tokens'
+      const sankeyMetric = activeDim === 'calls' ? 'calls' : 'tokens'
       // Sankey 内部会丢掉 value<=0 的行，外层必须按同一口径判断有没有可画的流
-      const sankeyHasValue = sankeyRows.some((row) => (sankeyValue === 'amount' ? row.amount : row.tokens) > 0)
+      const sankeyHasValue = sankeyRows.some((row) => {
+        if (activeDim === 'amount') return row.amount > 0
+        if (activeDim === 'calls') return row.calls > 0
+        return row.tokens > 0
+      })
 
       const daysList = isAliyun
         ? ((data && data.days) || []).map((d) => ({ day: d.day, calls: 0, input: d.input, output: d.output, tokens: d.usage, amount: d.amount, cacheRead: 0, cacheWrite: 0 }))
@@ -1834,6 +1848,7 @@ window.__ModuleLoader__.load({
                 onChange: (v) => {
                   setProvider(v)
                   if (v === 'aliyun' && days > 62) setDays(30)
+                  if (v === 'aliyun' && flowDim === 'calls') setFlowDim('amount')
                 },
               }),
               h(Segmented, {
@@ -1949,13 +1964,22 @@ window.__ModuleLoader__.load({
                   Section,
                   {
                     title: t('flowTitle'),
-                    hint: isAliyun
-                      ? `${t('aliyunAmountLegend')} · ${t('platformSourceHint')}${data && Number(data.otherAmount) > 0 ? ` · ${t('unclassifiedAmount')}` : ''}`
-                      : `${t('metricTokens')} · ${t('platformSourceHint')}`,
+                    hint: `${t('platformSourceHint')}${isAliyun && data && Number(data.otherAmount) > 0 ? ` · ${t('unclassifiedAmount')}` : ''}`,
+                    right: flowDims.length > 1
+                      ? h(Segmented, {
+                          value: activeDim,
+                          options: flowDims.map((dim) => ({
+                            value: dim,
+                            label: dim === 'tokens' ? t('metricTokens') : dim === 'calls' ? t('calls') : t('usageAmount'),
+                          })),
+                          onChange: (v) => setFlowDim(v),
+                        })
+                      : null,
                   },
                   h(Sankey, {
+                    key: `${provider}:${activeDim}`,
                     models: sankeyRows,
-                    metric: 'tokens',
+                    metric: sankeyMetric,
                     valueKey: sankeyValue,
                     currency: isAliyun ? '¥' : '$',
                     t: tKidsSafe(t, error),
@@ -2147,6 +2171,7 @@ window.__ModuleLoader__.load({
       flowHintCalls: '请求 → 模型（按调用次数）',
       myRequests: '我的请求',
       totalSpend: '总花费',
+      usageAmount: '使用量',
       unclassifiedAmount: '含未归类金额',
       otherModels: '其他 {count} 个模型',
       trendTitle: 'Token 用量情况',
@@ -2303,6 +2328,7 @@ window.__ModuleLoader__.load({
       flowHintCalls: 'Requests to models by call count',
       myRequests: 'My requests',
       totalSpend: 'Total spend',
+      usageAmount: 'Usage',
       unclassifiedAmount: 'includes unclassified amount',
       otherModels: '{count} more models',
       trendTitle: 'Token usage',

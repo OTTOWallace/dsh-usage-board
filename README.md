@@ -28,7 +28,7 @@ DeepSeek Harness 的用量看板：把**你在 DSH 里添加过的每一个模�
 - **从装上那一刻开始算**：本地统计以 `firstSeenAt` 为起点，默认不再回放历史会话，数字不会掺进安装前的数据。
 - **没调用过的模型也有位置**：模型清单取自 DSH 的模型服务，闲置模型照样占一行，收在「展开 N 个未调用模型」后面。
 - **被删掉的模型不丢历史**：标成「已移除」，不会因为模型从配置里消失就让总数对不上。
-- **每个模型一条流向**：请求 → 模型的桑基图，渐变流带、Top3 按占比调速的光脉冲、悬停卡片、点击锁定。
+- **每个模型一条流向**：请求 → 模型的桑基图，渐变流带、Top3 按占比调速的光脉冲、悬停卡片、点击锁定。流向图支持三种口径切换（使用量 / Token 用量 / 调用次数），与老张后台一致；不支持的口径按平台自动收敛。
 - **按天柱状图、小时分布、明细表**，可在 Token / 次数之间切换，支持 7/30/90 天与自定义起止日期。
 - **深浅色两套配色**：图表颜色从宿主主题（`ctx.theme`）取，容器只用 `--dsw-alias-*` 令牌。
 - **采集完整性摘要**：卡片上直接写「共 12 · 2 个未调用 · 3 次未上报」，把「用得少」和「厂商没报 usage」分开。
@@ -129,7 +129,7 @@ The two never mix. Opening *Local models* makes **no network request**; opening 
 - **Counts from the moment you install it.** Local stats start at `firstSeenAt`; historical session replay is off by default, so the numbers mean what they say.
 - **Shows models you never called.** The registry comes from the DSH model service, so idle models still get a row (collapsed behind “Show N never-called models”).
 - **Removed models keep their history.** A model deleted from DSH shows as *Removed* instead of vanishing and breaking your totals.
-- **Flow chart per model.** A request-to-model Sankey with gradient ribbons, animated pulses on the top three flows, hover cards and click-to-pin.
+- **Flow chart per model.** A request-to-model Sankey with gradient ribbons, animated pulses on the top three flows, hover cards and click-to-pin. The chart switches between three measures (usage / tokens / calls) like the Laozhang console, falling back to what each provider actually supports.
 - **Daily bars, hourly split, per-day tables**, all switchable between tokens and call counts, 7/30/90 days, or a custom date range.
 - **Dark-mode palette.** Chart colours come from a light and a dark set, picked from the host theme (`ctx.theme`), never hardcoded into containers.
 - **Collection completeness.** The card reads "of 12 · 2 never called · 3 unreported", separating a quiet model from one whose usage the provider never reported.
