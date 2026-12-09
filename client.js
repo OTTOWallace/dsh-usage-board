@@ -2276,7 +2276,13 @@ window.__ModuleLoader__.load({
               'div',
               { style: S.cards },
               h(Card, { label: t('registeredModels'), value: data === null ? '—' : String(registry.registeredCount || 0), sub: t('registryHint') }),
-              h(Card, { label: t('usedModels'), value: String(data ? data.usedModels : '—'), sub: `${t('totalModels')} ${data ? data.totalModels : '—'}` }),
+              h(Card, {
+                label: t('usedModels'),
+                value: String(data ? data.usedModels : '—'),
+                sub: data
+                  ? `${t('totalModels')} ${data.totalModels} · ${data.totalModels - data.usedModels} ${t('idleSuffix')}`
+                  : `${t('totalModels')} —`,
+              }),
               h(Card, {
                 label: days === 0 && !customRange ? t('sinceTokens') : t('rangeTokens'),
                 value: data ? fmtNumber(total.tokens) : '—',
@@ -2765,6 +2771,7 @@ window.__ModuleLoader__.load({
       sinceTokens: '安装以来 Token',
       sinceCalls: '安装以来调用',
       sinceInstall: '安装以来',
+      idleSuffix: '个未调用',
       status: '状态',
       statusUsed: '在用',
       statusIdle: '未调用',
@@ -2913,6 +2920,7 @@ window.__ModuleLoader__.load({
       sinceTokens: 'Tokens since install',
       sinceCalls: 'Calls since install',
       sinceInstall: 'Since install',
+      idleSuffix: 'never called',
       status: 'Status',
       statusUsed: 'Active',
       statusIdle: 'Never called',
