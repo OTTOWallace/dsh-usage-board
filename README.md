@@ -38,6 +38,17 @@ DeepSeek Harness 的用量看板：把**你在 DSH 里添加过的每一个模�
 - **按区间导出 CSV**：「导出 CSV」按钮跟随当前日期范围导出逐条记录（时间、模型、输入/输出/缓存、耗时、错误），默认不含会话标识。
 - **本机 vs 平台对账**：官网面板底部并排列出本机采集与平台数据，附口径说明（平台含其他客户端、阿里云只含计费量）。
 
+## 兼容性
+
+| DSH 版本 | 状态 | 验证内容 |
+|---|---|---|
+| `0.2.2-rc.5` | ✅ 已验证 | 四面板、四接口、CSV、对账 |
+| `0.3.0-rc.1` | ✅ 已验证（2026-12-14） | 同上，另含模型调用与 `llm/stream` 采集 |
+
+- 本插件对 0.3 的破坏性变更（Cordis 4.0、Session 接口拆分、工具注册表、前端产物加载）**无需改代码**：只依赖 `ctx.llm.listModels`、`ctx.on('llm/stream')`、`slots` 与 `locale`，这些在 0.3 中语义未变。
+- 0.3 起 Web 默认启用 launch token（`/?token=…` 换 cookie），**这不影响看板本身**；如果你想继续免 token 直接打开面板，需要配套的 authless 类插件（0.2 的 `dsh-authless@0.1.2` 在 0.3 失效，要换新实现）。
+- 用量数据仍然只写 `$DSH_HOME/usage-board/records.jsonl`，跨版本升级不丢历史。
+
 ## 安装
 
 ```bash
@@ -138,6 +149,17 @@ The two never mix. Opening *Local models* makes **no network request**; opening 
 - **Collection completeness.** The card reads "of 12 · 2 never called · 3 unreported", separating a quiet model from one whose usage the provider never reported.
 - **CSV export per range.** The *Export CSV* button follows the current date range and writes one row per call (time, model, input/output/cache, latency, error), without session identifiers by default.
 - **Local vs platform reconciliation.** The billing panel ends with a side-by-side of local capture and platform numbers, with the caveats that matter (platform includes other clients; Aliyun counts billable usage only).
+
+## Compatibility
+
+| DSH version | Status | Verified |
+|---|---|---|
+| `0.2.2-rc.5` | ✅ | four panels, four endpoints, CSV, reconciliation |
+| `0.3.0-rc.1` | ✅ verified 2026-12-14 | same, plus model calls and `llm/stream` capture |
+
+- No code change was needed for 0.3's breaking changes (Cordis 4.0, Session split, tool registry, front-end artifact loading): the plugin only relies on `ctx.llm.listModels`, `ctx.on('llm/stream')`, `slots` and `locale`, whose semantics are unchanged.
+- DSH 0.3 enables a launch token by default (`/?token=…` → cookie). That does not affect the board; if you want a token-free entry point you need an authless-style plugin built for 0.3 (`dsh-authless@0.1.2` no longer works there).
+- Usage is still written only to `$DSH_HOME/usage-board/records.jsonl`, so upgrading keeps the history.
 
 ## Install
 
