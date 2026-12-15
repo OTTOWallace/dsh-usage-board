@@ -72,6 +72,7 @@ dsh plugin add /绝对路径/dsh-usage-board
 ### 凭据放在哪
 
 - 老张账号：`$DSH_HOME/usage-board/account.json`（600），或环境变量 `LAOZHANG_ACCOUNT_USERNAME` / `LAOZHANG_ACCOUNT_PASSWORD`。
+- 老张个人访问令牌（推荐）：环境变量 `LAOZHANG_ACCESS_TOKEN`（`nap_` 开头，需 `usage:read`）。有它时插件不再调 `/api/user/login`，因此不受「登录设备数上限」影响。
 - 阿里云：`~/.aliyun/config.json`（`ALIYUN_PROFILE`），或 `ALIBABA_CLOUD_ACCESS_KEY_ID` / `_SECRET`。
 - DeepSeek：`DEEPSEEK_API_KEY`，或 `DEEPSEEK_API_KEY_FILE` 指向的 DSH 凭据文件；平台用量复用你在 DSH 里的登录态。
 
@@ -184,6 +185,7 @@ Or, inside DSH: **Plugins → Add plugin → local directory**, then pick the fo
 ### Where credentials live
 
 - Laozhang account: `$DSH_HOME/usage-board/account.json` (mode 600), or `LAOZHANG_ACCOUNT_USERNAME` / `LAOZHANG_ACCOUNT_PASSWORD`.
+- Laozhang personal access token (recommended): `LAOZHANG_ACCESS_TOKEN` (`nap_…`, needs `usage:read`). When set, the plugin skips `/api/user/login`, so the per-account device-sign-in limit no longer applies.
 - Aliyun: `~/.aliyun/config.json` (`ALIYUN_PROFILE`), or `ALIBABA_CLOUD_ACCESS_KEY_ID` / `_SECRET`.
 - DeepSeek: `DEEPSEEK_API_KEY` or the DSH credentials file that `DEEPSEEK_API_KEY_FILE` points at; platform usage uses the account you signed in with in DSH.
 

@@ -21,6 +21,10 @@ const UA = 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Geck
 const MAX_PAGES = 80
 const CACHE_TTL = 5 * 60 * 1000
 const SESSION_TTL = 25 * 60 * 1000
+// 个人访问令牌（nap_ 开头，usage:read）：不需要登录，不受「登录设备数上限」影响。
+// 有它时整条链路跳过 /api/user/login，直接 Authorization 调 /api/log/self 与 /api/user/self。
+const ACCESS_TOKEN = String(process.env.LAOZHANG_ACCESS_TOKEN || '').trim()
+let lastLoginError = ''
 
 const TZ = process.env.USAGE_BOARD_TZ || 'Asia/Shanghai'
 const DAY_FMT = new Intl.DateTimeFormat('en-CA', { timeZone: TZ, year: 'numeric', month: '2-digit', day: '2-digit' })
@@ -65,10 +69,23 @@ async function login(account) {
   return session
 }
 
+function authHeaders(current, accept = 'application/json') {
+  if (current.token === true) {
+    return { authorization: ACCESS_TOKEN, 'user-agent': UA, accept }
+  }
+  return { cookie: current.cookie, 'new-api-user': String(current.userId), 'user-agent': UA, accept }
+}
+
 async function ensureSession(account) {
+  if (ACCESS_TOKEN !== '') {
+    // PAT 模式：不发登录请求，也不占用登录设备名额
+    if (session === null || session.token !== true) session = { cookie: '', userId: '', at: Date.now(), token: true }
+    return session
+  }
   if (session !== null && Date.now() - session.at < SESSION_TTL) return session
   if (Date.now() < loginCooldownUntil) {
-    throw new Error(`登录冷却中，约 ${Math.ceil((loginCooldownUntil - Date.now()) / 1000)} 秒后再试`)
+    const why = lastLoginError ? `（上次登录失败：${lastLoginError}）` : ''
+    throw new Error(`登录冷却中，约 ${Math.ceil((loginCooldownUntil - Date.now()) / 1000)} 秒后再试${why}`)
   }
   // 单飞：并发翻页共享同一次登录，避免触发平台的登录频率限制
   if (loginPromise === null) {
@@ -78,6 +95,7 @@ async function ensureSession(account) {
         return value
       })
       .catch((err) => {
+        lastLoginError = err?.message || String(err)
         loginCooldownUntil = Date.now() + 26000
         session = null
         throw err
@@ -98,7 +116,7 @@ async function fetchBalance(account) {
     let body
     try {
       const res = await fetch(`${BASE}/api/user/self`, {
-        headers: { cookie: current.cookie, 'new-api-user': String(current.userId), 'user-agent': UA, accept: 'application/json' },
+        headers: authHeaders(current),
         signal: controller.signal,
       })
       if (!res.ok) return null
@@ -129,7 +147,7 @@ async function fetchPage(account, page) {
   let res
   try {
     res = await fetch(`${BASE}/api/log/self?p=${page}`, {
-      headers: { cookie: current.cookie, 'new-api-user': String(current.userId), 'user-agent': UA },
+      headers: authHeaders(current),
       signal: controller.signal,
     })
   } finally {
@@ -211,11 +229,11 @@ export async function summarize(options) {
 async function summarizeOnce({ days, customFrom, customTo, cacheKey }) {
 
   const account = await loadAccount()
-  if (account === null) {
+  if (account === null && ACCESS_TOKEN === '') {
     return {
       ok: false,
       source: 'laozhang',
-      error: '未配置老张账号：把 {username,password} 写到 $DSH_HOME/usage-board/account.json，或设置 LAOZHANG_ACCOUNT_USERNAME/PASSWORD',
+      error: '未配置老张账号：把 {username,password} 写到 $DSH_HOME/usage-board/account.json，或设置 LAOZHANG_ACCOUNT_USERNAME/PASSWORD（也可用 LAOZHANG_ACCESS_TOKEN 个人访问令牌）',
     }
   }
 
