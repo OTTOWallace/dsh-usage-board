@@ -259,7 +259,8 @@ async function summarizeOnce({ days, customFrom, customTo, cacheKey }) {
   let fatal = ''
   for (let batch = 0; batch < MAX_PAGES && !stop; batch += 3) {
     const pageNumbers = []
-    for (let i = 0; i < 3 && batch + i < MAX_PAGES; i++) pageNumbers.push(batch + i + 1)
+    // 平台日志分页从 p=0 开始；从 1 起会漏掉最新的一页（10 条）
+    for (let i = 0; i < 3 && batch + i < MAX_PAGES; i++) pageNumbers.push(batch + i)
     const results = await Promise.all(
       pageNumbers.map((page) =>
         fetchPage(account, page)
